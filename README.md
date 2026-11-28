@@ -222,8 +222,11 @@ package updates through your AUR helper instead.
 | Undo last objective | `Ctrl + Shift + Z` |
 | Toggle Act-Decoder window (PoE1) | `Ctrl + Shift + D` |
 
-You can rebind every hotkey in **Settings → Hotkeys**. Click-through is a
-global shortcut, so it works even when the overlay is not focused.
+You can rebind every hotkey in **Settings → Hotkeys**. All of them except
+Refresh and Settings are global shortcuts, so they work while the game has
+focus. Windows gives a global shortcut's key to the overlay alone, so a global
+hotkey needs Ctrl, Alt or Win, or must be an F key or a numpad key. A plain
+letter or digit would stop working in every other app.
 
 ---
 

@@ -131,6 +131,7 @@
   import { listen, emit } from '@tauri-apps/api/event';
   import {
     HOTKEY_ACTIONS,
+    comboBlocksTyping,
     comboFromKeyboardEvent,
     getDefaultHotkeyBindings,
     hotkeyMatchesEvent,
@@ -1419,6 +1420,9 @@
       return;
     }
     if (prev === accelerator) return; // already bound as-is
+    if (comboBlocksTyping(combo)) {
+      throw new Error(`${m.error_hotkey_blocks_typing()} ${combo}`);
+    }
 
     if (await isGlobalShortcutRegistered(accelerator)) {
       try { await unregisterGlobalShortcut(accelerator); } catch { /* ignore */ }
@@ -1577,6 +1581,10 @@
       const normalized = normalizeHotkeyCombo(hotkeyDrafts[action.id]);
       if (!normalized) {
         hotkeyError = `${m.error_invalid_hotkey_for()} ${getHotkeyDescription(action.id)}`;
+        return;
+      }
+      if (GLOBAL_ACTIONS[action.id] && comboBlocksTyping(normalized)) {
+        hotkeyError = `${m.error_hotkey_blocks_typing()} ${getHotkeyDescription(action.id)} (${normalized})`;
         return;
       }
       const existing = seen[normalized];

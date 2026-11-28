@@ -111,6 +111,7 @@
   "error_invalid_clickthrough_combo": "Combinaison de transparence clic invalide :",
   "error_invalid_hotkey_for": "Raccourci invalide pour",
   "error_duplicate_hotkey": "Raccourci en double",
+  "error_hotkey_blocks_typing": "Nécessite Ctrl, Alt ou Win, ou une touche F ou du pavé numérique. Une simple touche de saisie ne fonctionne plus dans les autres applications :",
   "error_failed_open_file_picker": "Impossible d'ouvrir le selecteur de fichier :",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",

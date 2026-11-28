@@ -111,6 +111,7 @@
   "error_invalid_clickthrough_combo": "Muko na kurikku suru kumiawase:",
   "error_invalid_hotkey_for": "Muko na hotkey:",
   "error_duplicate_hotkey": "Jufuku shita hotkey",
+  "error_hotkey_blocks_typing": "Ctrl・Alt・Win のいずれかを組み合わせるか、F キーかテンキーを使ってください。通常の入力キーだけだと、他のすべてのアプリでそのキーが使えなくなります:",
   "error_failed_open_file_picker": "File picker o hirake masen deshita:",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",

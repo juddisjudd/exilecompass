@@ -111,6 +111,7 @@
   "error_invalid_clickthrough_combo": "Ungueltige Klick-durch-Kombination:",
   "error_invalid_hotkey_for": "Ungueltiger Hotkey fuer",
   "error_duplicate_hotkey": "Doppelter Hotkey",
+  "error_hotkey_blocks_typing": "Benötigt Strg, Alt oder Win, oder eine F- bzw. Ziffernblocktaste. Eine einfache Schreibtaste funktioniert sonst in keiner anderen App mehr:",
   "error_failed_open_file_picker": "Dateiauswahl konnte nicht geoeffnet werden:",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",

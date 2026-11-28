@@ -111,6 +111,7 @@
   "error_invalid_clickthrough_combo": "Nekorrektnaia kombinatsiia klik-skvoz:",
   "error_invalid_hotkey_for": "Nekorrektnaia goriachaia klavisha dlia",
   "error_duplicate_hotkey": "Dubliruiushchaiasia goriachaia klavisha",
+  "error_hotkey_blocks_typing": "Нужен Ctrl, Alt или Win либо клавиша F или цифрового блока. Обычная клавиша ввода перестанет работать во всех других программах:",
   "error_failed_open_file_picker": "Ne udalos otkryt vybor faila:",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",

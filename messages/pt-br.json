@@ -111,6 +111,7 @@
   "error_invalid_clickthrough_combo": "Combinacao invalida de clique transparente:",
   "error_invalid_hotkey_for": "Atalho invalido para",
   "error_duplicate_hotkey": "Atalho duplicado",
+  "error_hotkey_blocks_typing": "Precisa de Ctrl, Alt ou Win, ou de uma tecla F ou do teclado numérico. Uma tecla de digitação sozinha para de funcionar nos outros aplicativos:",
   "error_failed_open_file_picker": "Falha ao abrir o seletor de arquivos:",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",

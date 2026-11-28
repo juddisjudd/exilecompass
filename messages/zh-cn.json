@@ -111,6 +111,7 @@
   "error_invalid_clickthrough_combo": "Wu xiao de click-through zuhe:",
   "error_invalid_hotkey_for": "Wu xiao de hotkey:",
   "error_duplicate_hotkey": "Chongfu hotkey",
+  "error_hotkey_blocks_typing": "需要搭配 Ctrl、Alt 或 Win，或使用 F 键或小键盘按键。单独的输入键会在其他所有应用中失效：",
   "error_failed_open_file_picker": "Wufa dakai wenjian xuanzeqi:",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",

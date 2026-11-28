@@ -45,6 +45,12 @@ function normalizeKeyToken(token: string): string | null {
   if (t === 'enter' || t === 'return') return 'Enter';
   if (t === 'tab') return 'Tab';
 
+  const numpad = /^num(?:pad)?(\d|add|subtract|multiply|divide|decimal|enter)$/.exec(t);
+  if (numpad) {
+    const suffix = numpad[1];
+    return `Numpad${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}`;
+  }
+
   if (t.length === 1) {
     return t.toUpperCase();
   }
@@ -119,15 +125,37 @@ export function normalizeHotkeyCombo(input: string): string | null {
 }
 
 function getEventKeyToken(event: KeyboardEvent): string {
-  const key = event.key;
+  const { code, key } = event;
 
-  if (key === ',') return 'Comma';
-  if (key === '.') return 'Period';
+  // `key` reports "4" for both Numpad4 and Digit4 (and "$" for Shift+4), but the OS registers them as different keys.
+  if (/^Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)$/.test(code)) return code;
+  const digit = /^Digit(\d)$/.exec(code);
+  if (digit) return digit[1];
+  if (code === 'Comma' || key === ',') return 'Comma';
+  if (code === 'Period' || key === '.') return 'Period';
+
   if (key === ' ') return 'Space';
   if (key === 'Esc') return 'Escape';
+  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+  const letter = /^Key([A-Z])$/.exec(code);
+  if (letter) return letter[1];
   if (key.length === 1) return key.toUpperCase();
 
   return key;
+}
+
+// NumpadEnter is here because global-hotkey registers it as VK_RETURN, which is also the main Enter key.
+const TYPING_KEY_NAMES = new Set(['Comma', 'Period', 'Space', 'Enter', 'NumpadEnter', 'Tab', 'Backspace']);
+
+// RegisterHotKey consumes its key system-wide, so a plain typing key could no longer be typed in any app.
+export function comboBlocksTyping(combo: string): boolean {
+  const normalized = normalizeHotkeyCombo(combo);
+  if (!normalized) return false;
+  const parts = normalized.split('+');
+  const key = parts[parts.length - 1];
+  const modifiers = parts.slice(0, -1);
+  if (modifiers.some((mod) => mod === 'Ctrl' || mod === 'Alt' || mod === 'Meta')) return false;
+  return key.length === 1 || TYPING_KEY_NAMES.has(key);
 }
 
 /** Builds a normalized combo string from a live keydown event, for the "press
@@ -200,7 +228,8 @@ export function loadHotkeyBindings(): HotkeyBindings {
       if (typeof value === 'string') {
         const normalized = normalizeHotkeyCombo(value);
         if (normalized) {
-          merged[action.id] = normalized;
+          // Capture used to save a numpad digit as a bare "4", which registered the top-row key instead.
+          merged[action.id] = /^\d$/.test(normalized) ? `Numpad${normalized}` : normalized;
         }
       }
     }

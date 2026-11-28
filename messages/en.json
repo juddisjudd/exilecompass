@@ -363,6 +363,7 @@
   "error_invalid_clickthrough_combo": "Invalid click-through combo:",
   "error_invalid_hotkey_for": "Invalid hotkey for",
   "error_duplicate_hotkey": "Duplicate hotkey",
+  "error_hotkey_blocks_typing": "Needs Ctrl, Alt or Win, or an F key or numpad key. A plain typing key stops working in every other app:",
   "error_failed_open_file_picker": "Failed to open file picker:",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",

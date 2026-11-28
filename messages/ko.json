@@ -111,6 +111,7 @@
   "error_invalid_clickthrough_combo": "Yuhyohaji 않은 click-through jo합:",
   "error_invalid_hotkey_for": "Yuhyohaji 않은 hotkey:",
   "error_duplicate_hotkey": "Jungbok hotkey",
+  "error_hotkey_blocks_typing": "Ctrl, Alt, Win 중 하나를 함께 쓰거나 F 키 또는 숫자 키패드 키를 사용하세요. 일반 입력 키만 쓰면 다른 모든 앱에서 그 키가 작동하지 않습니다:",
   "error_failed_open_file_picker": "File pickerreul yeolji 못했습니다:",
   "action_auto_detect": "Auto Detect",
   "error_log_not_found": "Could not automatically find the log file. Please browse manually.",
