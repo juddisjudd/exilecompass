@@ -18,7 +18,7 @@ export default defineConfig(async () => ({
       preprocess: vitePreprocess(),
       adapter: adapter({ fallback: "index.html" })
     }),
-    paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/lib/paraglide" })
+    paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/lib/paraglide", outputStructure: "message-modules" })
   ],
 
   // Target older JS engines used by some Linux WebKitGTK runtimes.

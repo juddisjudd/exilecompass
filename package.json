@@ -30,24 +30,24 @@
   "dependencies": {
     "@fontsource/fira-mono": "^5.3.0",
     "@fontsource/inter": "^5.3.0",
-    "@tauri-apps/api": "^2.12.1",
-    "@tauri-apps/plugin-dialog": "^2.8.1",
-    "@tauri-apps/plugin-global-shortcut": "~2.4.0",
-    "@tauri-apps/plugin-opener": "^2.7.0",
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-global-shortcut": "~2.4.1",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
-    "@tauri-apps/plugin-updater": "^2.13.1"
+    "@tauri-apps/plugin-updater": "^2.14.1"
   },
   "devDependencies": {
-    "@inlang/paraglide-js": "^2.25.4",
-    "@sveltejs/adapter-static": "^4.0.0",
-    "@sveltejs/kit": "^3.0.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
-    "@tauri-apps/cli": "^2.12.1",
-    "@types/node": "^26.6.4",
-    "svelte": "^5.57.1",
-    "svelte-check": "^4.7.6",
+    "@inlang/paraglide-js": "^3.2.2",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@tauri-apps/cli": "^2.12.6",
+    "@types/node": "^26.6.11",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.8",
     "typescript": "~6.0.3",
-    "vite": "^8.3.2",
+    "vite": "^8.4.0",
     "yaml": "^2.9.1"
   },
   "imports": {
