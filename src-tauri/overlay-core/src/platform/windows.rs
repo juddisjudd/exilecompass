@@ -3,8 +3,9 @@ use std::os::windows::ffi::OsStringExt;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use windows_sys::core::BOOL;
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, BOOL, FALSE, HWND, LPARAM, LRESULT, RECT, TRUE, WPARAM},
+    Foundation::{CloseHandle, FALSE, HWND, LPARAM, LRESULT, RECT, TRUE, WPARAM},
     System::Threading::{
         GetCurrentThread, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
         SetThreadPriority, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -140,7 +141,7 @@ pub fn window_exe_path(hwnd: isize) -> Option<String> {
         return None;
     }
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
-    if process == 0 {
+    if process.is_null() {
         return None;
     }
     let mut buf = vec![0u16; 1024];
@@ -242,7 +243,7 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
         }
     }
 
-    CallNextHookEx(0, code, wparam, lparam)
+    CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
 }
 
 /// Store the trigger callback once (later calls are no-ops); the hook itself is installed by `refresh_hook`.
@@ -288,18 +289,18 @@ fn spawn_hook_thread() -> Option<u32> {
     std::thread::spawn(move || unsafe {
         let mut msg: MSG = std::mem::zeroed();
         // Creates this thread's message queue, so a WM_QUIT posted right after the id is sent is not lost.
-        PeekMessageW(&mut msg, 0, 0, 0, PM_NOREMOVE);
+        PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         if let Ok(mut down) = DOWN.lock() {
             down.clear();
         }
-        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), 0, 0);
+        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), std::ptr::null_mut(), 0);
         let id = GetCurrentThreadId();
-        let _ = tx.send((hook != 0).then_some(id));
-        if hook == 0 {
+        let _ = tx.send((!hook.is_null()).then_some(id));
+        if hook.is_null() {
             return;
         }
-        while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

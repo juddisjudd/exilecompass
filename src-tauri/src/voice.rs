@@ -21,6 +21,7 @@ use sherpa_onnx::{KeywordSpotter, KeywordSpotterConfig};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::audio::{Agc, Resampler};
+use crate::tts::device_name;
 
 pub const KWS_SAMPLE_RATE: u32 = 16000;
 pub const DEFAULT_KEYWORDS_THRESHOLD: f32 = 0.25;
@@ -217,14 +218,14 @@ fn build_keyword_spotter(app: &AppHandle, keywords_threshold: Option<f32>) -> Re
 pub fn voice_list_input_devices() -> Result<Vec<String>, String> {
     let host = cpal::default_host();
     let devices = host.input_devices().map_err(|e| e.to_string())?;
-    Ok(devices.filter_map(|d| d.name().ok()).collect())
+    Ok(devices.filter_map(|d| device_name(&d)).collect())
 }
 
 fn resolve_input_device(selected: &Option<String>) -> Result<cpal::Device, String> {
     let host = cpal::default_host();
     if let Some(name) = selected {
         if let Ok(mut devices) = host.input_devices() {
-            if let Some(d) = devices.find(|d| d.name().map(|n| n == *name).unwrap_or(false)) {
+            if let Some(d) = devices.find(|d| device_name(d).as_deref() == Some(name.as_str())) {
                 return Ok(d);
             }
         }
@@ -233,7 +234,7 @@ fn resolve_input_device(selected: &Option<String>) -> Result<cpal::Device, Strin
 }
 
 fn default_input_name() -> Option<String> {
-    cpal::default_host().default_input_device().and_then(|d| d.name().ok())
+    cpal::default_host().default_input_device().and_then(|d| device_name(&d))
 }
 
 // ── Live listening ────────────────────────────────────────────────────────
@@ -486,8 +487,12 @@ fn build_capture_stream(device_name: &Option<String>, capture: Capture) -> Resul
     match device_config.sample_format() {
         cpal::SampleFormat::I8 => build_capture_stream_typed::<i8>(&device, &stream_config, capture),
         cpal::SampleFormat::I16 => build_capture_stream_typed::<i16>(&device, &stream_config, capture),
+        cpal::SampleFormat::I24 => build_capture_stream_typed::<cpal::I24>(&device, &stream_config, capture),
         cpal::SampleFormat::I32 => build_capture_stream_typed::<i32>(&device, &stream_config, capture),
+        cpal::SampleFormat::U8 => build_capture_stream_typed::<u8>(&device, &stream_config, capture),
+        cpal::SampleFormat::U16 => build_capture_stream_typed::<u16>(&device, &stream_config, capture),
         cpal::SampleFormat::F32 => build_capture_stream_typed::<f32>(&device, &stream_config, capture),
+        cpal::SampleFormat::F64 => build_capture_stream_typed::<f64>(&device, &stream_config, capture),
         other => Err(format!("Unsupported microphone sample format: {other:?}")),
     }
 }
@@ -503,7 +508,7 @@ where
 {
     let Capture { chunk_tx, control_tx, dropped, last_chunk_ms, started } = capture;
     let channels = stream_config.channels as usize;
-    let capture_rate = stream_config.sample_rate.0;
+    let capture_rate = stream_config.sample_rate;
     let mut resampler = Resampler::new(capture_rate, KWS_SAMPLE_RATE);
     let mut agc = Agc::new(capture_rate);
     let data_callback = move |data: &[T], _: &cpal::InputCallbackInfo| {
@@ -529,11 +534,11 @@ where
             dropped.fetch_add(1, Ordering::Relaxed);
         }
     };
-    let error_callback = move |err: cpal::StreamError| {
+    let error_callback = move |err: cpal::Error| {
         eprintln!("voice listening stream error: {err}");
         let _ = control_tx.send(Control::Failed(format!("Microphone stream error: {err}")));
     };
     device
-        .build_input_stream(stream_config, data_callback, error_callback, None)
+        .build_input_stream(*stream_config, data_callback, error_callback, None)
         .map_err(|e| e.to_string())
 }

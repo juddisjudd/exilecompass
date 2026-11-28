@@ -71,6 +71,13 @@ Sep 2026, three voices (David, Zira, Mark), 255 phrase clips, 36 decoys:
 - Near-homophones fire as expected ("compass nest" → next, "compass bell" →
   belt); decoy chat without "compass" never fires.
 
+Nov 2026, two voices (David, Zira; Mark not installed on that machine), 170
+phrase clips, 24 decoys: 165/170, no wrong-phrase detections, no false alarms,
+at both 16 and 48 kHz. sherpa-onnx 1.13.8 and 2.0.3 gave the same result for
+every phrase, at the same decode speed (~68x realtime at 16 kHz). The misses
+are David saying "compass amulet", "compass read amulet", "compass stash" and
+"compass copy regex", and Zira saying "compass copy regex".
+
 Keep one rule when adding phrases: no phrase may be another id's complete
 phrase followed by more words ("compass next" + "compass next tree"; "compass
 stash" + "compass stash search" is fine, both are `@stash`). The spotter

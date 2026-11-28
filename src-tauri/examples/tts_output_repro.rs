@@ -9,7 +9,7 @@ fn main() {
     let names: Vec<String> = host
         .output_devices()
         .expect("enumerate output devices")
-        .filter_map(|d| d.name().ok())
+        .filter_map(|d| d.description().ok().map(|desc| desc.name().to_string()))
         .collect();
     println!("output devices ({}):", names.len());
     for n in &names {
@@ -17,7 +17,7 @@ fn main() {
     }
 
     let device = host.default_output_device().expect("default output device");
-    println!("default: {}", device.name().unwrap_or_default());
+    println!("default: {}", device.description().map(|d| d.name().to_string()).unwrap_or_default());
 
     // 300ms 440Hz sine, 16-bit mono 16kHz, as an in-memory WAV.
     let sr = 16_000u32;
@@ -42,8 +42,9 @@ fn main() {
     wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
     wav.extend_from_slice(&pcm);
 
-    let (_stream, handle) = rodio::OutputStream::try_from_device(&device).expect("open output stream");
-    let sink = rodio::Sink::try_new(&handle).expect("sink");
+    let mut output = rodio::DeviceSinkBuilder::from_device(device).and_then(|b| b.open_stream()).expect("open output stream");
+    output.log_on_drop(false);
+    let sink = rodio::Player::connect_new(output.mixer());
     sink.append(rodio::Decoder::new(std::io::Cursor::new(wav)).expect("decode wav"));
     sink.sleep_until_end();
     println!("SUCCESS: played 300ms tone via rodio on the default device");

@@ -51,14 +51,19 @@ pub fn tts_stop() {
 pub fn tts_list_output_devices() -> Result<Vec<String>, String> {
     let host = cpal::default_host();
     let devices = host.output_devices().map_err(|e| e.to_string())?;
-    Ok(devices.filter_map(|d| d.name().ok()).collect())
+    Ok(devices.filter_map(|d| device_name(&d)).collect())
+}
+
+/// The endpoint's FriendlyName on Windows, the same string cpal 0.15's `name()` returned, so saved device choices still match.
+pub(crate) fn device_name(device: &cpal::Device) -> Option<String> {
+    device.description().ok().map(|d| d.name().to_string())
 }
 
 pub(crate) fn resolve_output_device(name: &Option<String>) -> Result<cpal::Device, String> {
     let host = cpal::default_host();
     if let Some(wanted) = name {
         if let Ok(mut devices) = host.output_devices() {
-            if let Some(d) = devices.find(|d| d.name().map(|n| n == *wanted).unwrap_or(false)) {
+            if let Some(d) = devices.find(|d| device_name(d).as_deref() == Some(wanted.as_str())) {
                 return Ok(d);
             }
         }
@@ -70,20 +75,21 @@ pub(crate) fn resolve_output_device(name: &Option<String>) -> Result<cpal::Devic
 pub(crate) fn play_source_blocking<S>(source: S, device_name: &Option<String>, ticket: u64) -> Result<(), String>
 where
     S: rodio::Source + Send + 'static,
-    S::Item: rodio::Sample + Send,
-    f32: rodio::cpal::FromSample<S::Item>,
 {
     if !is_current(ticket) {
         return Ok(());
     }
     let device = resolve_output_device(device_name)?;
-    let (_stream, handle) = rodio::OutputStream::try_from_device(&device).map_err(|e| e.to_string())?;
-    let sink = rodio::Sink::try_new(&handle).map_err(|e| e.to_string())?;
-    sink.append(source);
-    while !sink.empty() && is_current(ticket) {
+    let mut output = rodio::DeviceSinkBuilder::from_device(device)
+        .and_then(|builder| builder.open_stream())
+        .map_err(|e| e.to_string())?;
+    output.log_on_drop(false);
+    let player = rodio::Player::connect_new(output.mixer());
+    player.append(source);
+    while !player.empty() && is_current(ticket) {
         std::thread::sleep(Duration::from_millis(20));
     }
-    sink.stop();
+    player.stop();
     Ok(())
 }
 

@@ -8,7 +8,7 @@ description = "Platform-agnostic game overlay window utilities — find/track ga
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.52", features = [
+windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",

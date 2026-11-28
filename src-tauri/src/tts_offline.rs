@@ -338,10 +338,11 @@ pub async fn tts_offline_speak(
             .generate_with_config::<fn(&[f32], f32) -> bool>(&text, &gen, None)
             .ok_or_else(|| "Offline voice produced no audio".to_string())?;
         let samples = audio.samples().to_vec();
-        let sample_rate = audio.sample_rate().max(8000) as u32;
+        let sample_rate = std::num::NonZeroU32::new(audio.sample_rate().max(8000) as u32)
+            .ok_or_else(|| "Offline voice reported no sample rate".to_string())?;
         drop(guard);
 
-        let source = rodio::buffer::SamplesBuffer::new(1, sample_rate, samples);
+        let source = rodio::buffer::SamplesBuffer::new(std::num::NonZeroU16::MIN, sample_rate, samples);
         crate::tts::play_source_blocking(source, &device_name, ticket)
     })
     .await

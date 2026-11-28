@@ -49,9 +49,11 @@ fn main() {
     println!("generated {} samples ({:.2}s of audio) in {:?}", samples.len(), samples.len() as f32 / audio.sample_rate() as f32, t1.elapsed());
 
     let device = cpal::default_host().default_output_device().expect("output device");
-    let (_stream, handle) = rodio::OutputStream::try_from_device(&device).expect("stream");
-    let sink = rodio::Sink::try_new(&handle).expect("sink");
-    sink.append(rodio::buffer::SamplesBuffer::new(1, audio.sample_rate() as u32, samples));
+    let mut output = rodio::DeviceSinkBuilder::from_device(device).and_then(|b| b.open_stream()).expect("stream");
+    output.log_on_drop(false);
+    let sink = rodio::Player::connect_new(output.mixer());
+    let rate = std::num::NonZeroU32::new(audio.sample_rate() as u32).expect("sample rate");
+    sink.append(rodio::buffer::SamplesBuffer::new(std::num::NonZeroU16::MIN, rate, samples));
     sink.sleep_until_end();
     println!("SUCCESS: played offline TTS output");
 }

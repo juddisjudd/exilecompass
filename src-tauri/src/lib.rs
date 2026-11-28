@@ -2171,6 +2171,9 @@ pub fn run() {
         default_hook(info);
     }));
 
+    // reqwest shares the updater plugin's `rustls-no-provider` build, which panics on any client built before a provider is installed.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     let result = tauri::Builder::default()
         // Must be registered before any other plugin: it needs to intercept a
         // second launch before anything else (tray, global shortcuts, etc.)
