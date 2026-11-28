@@ -1014,7 +1014,14 @@ fn restore_window_bounds(app: &AppHandle, window: &WebviewWindow) {
 /// Locate Client.txt for "poe1" | "poe2", cheapest/most-precise first. Never
 /// brute-forces drives — every tier asks something that already knows.
 #[tauri::command]
-fn detect_log_file(game: String) -> Option<String> {
+async fn detect_log_file(game: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || find_log_file(game))
+        .await
+        .ok()
+        .flatten()
+}
+
+fn find_log_file(game: String) -> Option<String> {
     #[cfg(target_os = "windows")]
     {
         if let Some(path) = detect_log_from_game_window(&game) {
@@ -1422,10 +1429,16 @@ fn read_build_meta(path: &std::path::Path) -> (Option<String>, Option<String>) {
 /// List the `.build` files in a folder (e.g. the GGG BuildPlanner directory),
 /// newest first. Used by the Build tab's build-library picker.
 #[tauri::command]
-fn list_build_files(dir: String) -> Result<Vec<BuildFileEntry>, String> {
+async fn list_build_files(dir: String) -> Result<Vec<BuildFileEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || read_build_files(&dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn read_build_files(dir: &str) -> Result<Vec<BuildFileEntry>, String> {
     use std::time::UNIX_EPOCH;
 
-    let entries = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
+    let entries = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
     let mut builds = Vec::new();
 
     for entry in entries.flatten() {
