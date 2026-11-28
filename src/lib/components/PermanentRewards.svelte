@@ -4,32 +4,20 @@
   import REWARDS_DATA from '#lib/data/rewards.json';
   import { m } from '#lib/paraglide/messages.js';
   import { trReward, trRewardGroup } from '#lib/dataI18n.js';
+  import { permanentRewards } from '#lib/permanentRewards.svelte.js';
   import ConfirmReset from './ConfirmReset.svelte';
 
-  const STATE_KEY = 'PERMANENT_REWARDS_STATE_V2';
   const EXPANDED_KEY = 'PERMANENT_REWARDS_EXPANDED_V1';
 
   type RewardGroup = typeof REWARDS_DATA.groups[number];
   type Reward = RewardGroup['rewards'][number];
 
-  let collected = $state(new SvelteSet<string>());
-  // IDs auto-detected from the log file (shown with a small indicator)
-  let autoDetected = $state(new SvelteSet<string>());
+  const collected = $derived(permanentRewards.collected);
+  const autoDetected = $derived(permanentRewards.autoDetected);
   let expandedGroups = $state(new SvelteSet<string>());
 
   onMount(() => {
-    const saved = window.localStorage.getItem(STATE_KEY);
-    if (saved) {
-      try {
-        collected = new SvelteSet<string>(JSON.parse(saved));
-      } catch { /* ignore */ }
-    }
-    const savedAuto = window.localStorage.getItem(STATE_KEY + '_AUTO');
-    if (savedAuto) {
-      try {
-        autoDetected = new SvelteSet<string>(JSON.parse(savedAuto));
-      } catch { /* ignore */ }
-    }
+    permanentRewards.load();
 
     const savedExpanded = window.localStorage.getItem(EXPANDED_KEY);
     if (savedExpanded) {
@@ -42,44 +30,13 @@
     }
   });
 
-  function save() {
-    window.localStorage.setItem(STATE_KEY, JSON.stringify(Array.from(collected)));
-    window.localStorage.setItem(STATE_KEY + '_AUTO', JSON.stringify(Array.from(autoDetected)));
-    window.localStorage.setItem(EXPANDED_KEY, JSON.stringify(Array.from(expandedGroups)));
-  }
-
   function toggleGroup(id: string) {
     if (expandedGroups.has(id)) {
       expandedGroups.delete(id);
     } else {
       expandedGroups.add(id);
     }
-    save();
-  }
-
-  function toggle(id: string) {
-    collected.has(id) ? collected.delete(id) : collected.add(id);
-    save();
-  }
-
-  function resetAll() {
-    collected = new SvelteSet<string>();
-    autoDetected = new SvelteSet<string>();
-    save();
-  }
-
-  /** Called by the log watcher when a reward is detected in the log file. */
-  export function autoMarkReward(id: string) {
-    if (!collected.has(id)) {
-      collected.add(id);
-      autoDetected.add(id);
-      save();
-    }
-  }
-
-  /** Returns current collected IDs for the log watcher to avoid re-processing. */
-  export function getCollected(): Set<string> {
-    return new Set(collected);
+    window.localStorage.setItem(EXPANDED_KEY, JSON.stringify(Array.from(expandedGroups)));
   }
 
   function groupCollected(group: RewardGroup): number {
@@ -117,7 +74,7 @@
     <ConfirmReset
       label={m.action_reset()}
       prompt={m.confirm_reset_rewards()}
-      onconfirm={resetAll}
+      onconfirm={() => permanentRewards.resetAll()}
     />
   </div>
 
@@ -147,7 +104,7 @@
               type="checkbox"
               class="reward-check ec-checkbox"
               checked={done}
-              onchange={() => toggle(reward.id)}
+              onchange={() => permanentRewards.toggle(reward.id)}
             />
             <span class="reward-info">
               <span class="reward-source">{trReward(reward.id, 'source', reward.source)}</span>

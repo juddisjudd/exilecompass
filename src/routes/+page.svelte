@@ -48,6 +48,7 @@
   import { poe1CampaignTimer } from '#lib/poe1CampaignTimer.svelte.js';
   import { manualTimer, timerMode } from '#lib/manualTimer.svelte.js';
   import { campaignProgress } from '#lib/campaignProgress.svelte.js';
+  import { permanentRewards } from '#lib/permanentRewards.svelte.js';
   import {
     load as loadCampaignAutoProgress,
     handleScene as handleCampaignAutoProgressScene,
@@ -253,6 +254,7 @@
       await poe1CampaignTimer.load();
       await timerMode.load();
       campaignProgress.load();
+      permanentRewards.load();
       loadCampaignAutoProgress();
       loadActiveCharacter(game);
       let path = await persistGet(logFileKey(game));
@@ -973,7 +975,6 @@
   // Guards the one-time legacy log-file-path migration below against being
   // claimed twice by near-simultaneous effect runs.
   let legacyLogPathMigrated = false;
-  let rewardsComponent = $state<{ autoMarkReward: (id: string) => void; getCollected: () => Set<string> } | null>(null);
   let pobInput = $state('');
   let pobImporting = $state(false);
   let pobError = $state('');
@@ -1222,9 +1223,8 @@
       if (cancelled || logPollInFlight || !logFilePath || !logWatcherState) return;
       logPollInFlight = true;
       try {
-        const collected = rewardsComponent?.getCollected() ?? new Set<string>();
         const polledState = logWatcherState;
-        const { ids, scenes, areaId, areaIdEvents, dialogue, levelUps, state } = await pollLog(logFilePath, polledState, collected, logWatcherArea, gameMode.current);
+        const { ids, scenes, areaId, areaIdEvents, dialogue, levelUps, state } = await pollLog(logFilePath, polledState, permanentRewards.collected, logWatcherArea, gameMode.current);
         // A new log file or game switch mid-read replaced the state; this result is stale.
         if (logWatcherState !== polledState) return;
         logWatcherState = state;
@@ -1239,9 +1239,9 @@
             handleCampaignAutoProgressScene(s.scene);
           }
           for (const d of dialogue) handleCampaignAutoProgressDialogue(d.speaker, d.text);
+          permanentRewards.autoMark(ids);
         }
         for (const l of levelUps) handleActiveCharacterLevelUp(l.name, l.cls, l.level);
-        if (rewardsComponent) for (const id of ids) rewardsComponent.autoMarkReward(id);
         // Act-Decoder widget window(s) can't share in-memory state with the
         // main window — broadcast zone changes as a Tauri event, and persist
         // the current zone too, since a widget opened *after* this fires
@@ -2886,7 +2886,7 @@
           {:else if mainView === 'gems'}
             {#key poe1ActiveId}<GemLinksViewer />{/key}
           {:else if mainView === 'rewards'}
-            <PermanentRewards bind:this={rewardsComponent} />
+            <PermanentRewards />
           {:else if mainView === 'stash'}
             {#if gameMode.current === 'poe1'}
               <PoE1Regex />
