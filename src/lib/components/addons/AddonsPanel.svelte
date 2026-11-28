@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { openUrl } from '@tauri-apps/plugin-opener';
-  import { persistGet, persistSet } from '#lib/persist.js';
+  import { persistGet, persistRemove, persistSet } from '#lib/persist.js';
   import { loadStoredBuild, BUILD_CHANGED_EVENT } from '#lib/pob.js';
   import { gameMode } from '#lib/gameMode.svelte.js';
   import type { InstalledAddon } from '#lib/plugins/host.svelte.js';
@@ -101,6 +101,7 @@
     storage: {
       get: (key) => rpc('storage.get', { key: String(key) }),
       set: (key, value) => rpc('storage.set', { key: String(key), value: String(value) }),
+      remove: (key) => rpc('storage.remove', { key: String(key) }),
     },
     builds: {
       getActive: () => rpc('builds.getActive'),
@@ -230,6 +231,11 @@
             return reply(undefined, 'permission denied: storage.write');
           await persistSet(storageKey(cur.id, key), String(d.params?.value ?? ''));
           reply(null);
+        } else if (d.method === 'storage.remove') {
+          if (!cur.permissions.includes('storage.write'))
+            return reply(undefined, 'permission denied: storage.write');
+          await persistRemove(storageKey(cur.id, key));
+          reply(null);
         } else if (d.method === 'builds.getActive') {
           if (!cur.permissions.includes('builds.read'))
             return reply(undefined, 'permission denied: builds.read');
@@ -254,7 +260,7 @@
             return reply(undefined, `permission denied: network.fetch:${host ?? 'invalid url'}`);
           const maxAge = Number(d.params?.maxAgeSecs);
           reply(
-            await invoke<{ status: number; body: string }>('addons_fetch_cached', {
+            await invoke<{ status: number; body: string; fetchedAt?: number }>('addons_fetch_cached', {
               url,
               maxAgeSecs: Number.isFinite(maxAge) ? Math.floor(maxAge) : null,
             }),

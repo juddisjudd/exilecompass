@@ -127,6 +127,8 @@ export type AddonGame = 'poe1' | 'poe2';
 export interface AddonFetchResponse {
   status: number;
   body: string;
+  /** Unix ms when \`body\` was downloaded. Set by \`fetchCached\` from ExileCompass 1.6.8. */
+  fetchedAt?: number;
 }
 
 export interface AddonRequestOptions {
@@ -179,6 +181,8 @@ export interface AddonHost {
   storage: {
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
+    /** Delete a key. Absent before ExileCompass 1.6.8. */
+    remove?(key: string): Promise<void>;
   };
   /**
    * HTTPS GET performed by the host (the sandboxed iframe has an opaque
@@ -199,7 +203,7 @@ export interface AddonHost {
      * default, 30 days at most). Use it for large, slow-moving payloads —
      * game data that changes per patch, not per session. Plain \`fetch\`
      * re-downloads every call, and addon storage is the wrong place to park a
-     * megabyte: it shares one file with the app's own settings.
+     * megabyte: every add-on shares one file, rewritten whole on each set.
      * Absent before ExileCompass 1.5.0.
      */
     fetchCached?(url: string, maxAgeSeconds?: number): Promise<AddonFetchResponse>;

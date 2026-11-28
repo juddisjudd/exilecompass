@@ -1534,9 +1534,18 @@ async fn fetch_pobb_code(build_id: String) -> Result<String, String> {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct AddonFetchResponse {
     status: u16,
     body: String,
+    /// Unix ms when the body was downloaded; only `addons_fetch_cached` sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fetched_at: Option<u64>,
+}
+
+fn unix_ms(time: std::time::SystemTime) -> Option<u64> {
+    let since = time.duration_since(std::time::UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_millis()).ok()
 }
 
 /// Plain HTTPS GET for an add-on panel. Sandboxed panels have an opaque
@@ -1566,7 +1575,7 @@ async fn addons_fetch_text(url: String) -> Result<AddonFetchResponse, String> {
         .map_err(|e| format!("Network error: {e}"))?;
     let status = response.status().as_u16();
     let body = response.text().await.map_err(|e| e.to_string())?;
-    Ok(AddonFetchResponse { status, body })
+    Ok(AddonFetchResponse { status, body, fetched_at: None })
 }
 
 #[derive(serde::Serialize)]
@@ -1828,13 +1837,11 @@ async fn addons_fetch_cached(
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{}.txt", addon_cache_key(&url)));
 
-    let age = std::fs::metadata(&path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.elapsed().ok());
-    if age.is_some_and(|age| age < max_age) {
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let cached_at = modified.and_then(unix_ms);
+    if modified.and_then(|t| t.elapsed().ok()).is_some_and(|age| age < max_age) {
         if let Ok(body) = std::fs::read_to_string(&path) {
-            return Ok(AddonFetchResponse { status: 200, body });
+            return Ok(AddonFetchResponse { status: 200, body, fetched_at: cached_at });
         }
     }
 
@@ -1854,7 +1861,7 @@ async fn addons_fetch_cached(
         // asked for data that changes per patch, not per minute.
         Err(e) => {
             return match std::fs::read_to_string(&path) {
-                Ok(body) => Ok(AddonFetchResponse { status: 200, body }),
+                Ok(body) => Ok(AddonFetchResponse { status: 200, body, fetched_at: cached_at }),
                 Err(_) => Err(format!("Network error: {e}")),
             };
         }
@@ -1868,7 +1875,7 @@ async fn addons_fetch_cached(
     if status == 200 {
         let _ = std::fs::write(&path, &body);
     }
-    Ok(AddonFetchResponse { status, body })
+    Ok(AddonFetchResponse { status, body, fetched_at: unix_ms(std::time::SystemTime::now()) })
 }
 
 // ── Commands ──────────────────────────────────────────────────────────────────
