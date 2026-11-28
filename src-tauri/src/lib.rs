@@ -80,42 +80,139 @@ impl OverlayState {
 // temp file + rename, so a crash mid-write leaves the previous copy intact
 // instead of a truncated file that would load as empty and wipe every setting.
 
-#[derive(Default)]
-struct SettingsStore(Mutex<Option<HashMap<String, String>>>);
 
-fn settings_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("settings.json"))
+#[derive(Default)]
+struct SettingsStore(Mutex<Option<Settings>>);
+
+// Add-on storage has its own file: panels cache large payloads, and settings.json is rewritten every few seconds while playing.
+struct Settings {
+    app: HashMap<String, String>,
+    addons: HashMap<String, String>,
 }
 
-fn load_settings_file(app: &AppHandle) -> HashMap<String, String> {
-    settings_path(app)
+#[derive(Clone, Copy)]
+enum StoreFile {
+    App,
+    Addons,
+}
+
+/// Prefix `AddonsPanel.svelte` puts on every add-on storage key.
+const ADDON_STORAGE_PREFIX: &str = "EXILECOMPASS_ADDON_";
+
+impl StoreFile {
+    fn for_key(key: &str) -> Self {
+        if key.starts_with(ADDON_STORAGE_PREFIX) {
+            StoreFile::Addons
+        } else {
+            StoreFile::App
+        }
+    }
+
+    fn file_name(self) -> &'static str {
+        match self {
+            StoreFile::App => "settings.json",
+            StoreFile::Addons => "addon-storage.json",
+        }
+    }
+}
+
+impl Settings {
+    fn map(&mut self, file: StoreFile) -> &mut HashMap<String, String> {
+        match file {
+            StoreFile::App => &mut self.app,
+            StoreFile::Addons => &mut self.addons,
+        }
+    }
+}
+
+fn store_path(app: &AppHandle, file: StoreFile) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join(file.file_name()))
+}
+
+fn load_store_file(app: &AppHandle, file: StoreFile) -> HashMap<String, String> {
+    store_path(app, file)
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
-fn save_settings_file(app: &AppHandle, map: &HashMap<String, String>) -> Result<(), String> {
-    let path = settings_path(app)?;
+fn save_store_file(
+    app: &AppHandle,
+    file: StoreFile,
+    map: &HashMap<String, String>,
+) -> Result<(), String> {
+    let path = store_path(app, file)?;
     let tmp = path.with_extension("json.tmp");
-    let json = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
+    let json = match file {
+        StoreFile::App => serde_json::to_string_pretty(map),
+        StoreFile::Addons => serde_json::to_string(map),
+    }
+    .map_err(|e| e.to_string())?;
     std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+fn save_settings_file(app: &AppHandle, map: &HashMap<String, String>) -> Result<(), String> {
+    save_store_file(app, StoreFile::App, map)
+}
+
+/// Also moves the add-on keys that older versions kept in settings.json.
+fn load_settings(app: &AppHandle) -> Settings {
+    let mut settings = Settings {
+        app: load_store_file(app, StoreFile::App),
+        addons: load_store_file(app, StoreFile::Addons),
+    };
+    let legacy: Vec<String> = settings
+        .app
+        .keys()
+        .filter(|k| k.starts_with(ADDON_STORAGE_PREFIX))
+        .cloned()
+        .collect();
+    if legacy.is_empty() {
+        return settings;
+    }
+    let mut moved = settings.addons.clone();
+    for key in &legacy {
+        if let Some(value) = settings.app.get(key) {
+            moved.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    // Write the add-on file first: a crash before the second write then leaves a duplicate, never a lost key.
+    if save_store_file(app, StoreFile::Addons, &moved).is_ok() {
+        settings.addons = moved;
+        for key in &legacy {
+            settings.app.remove(key);
+        }
+        let _ = save_store_file(app, StoreFile::App, &settings.app);
+    }
+    settings
+}
+
+fn with_store<R>(app: &AppHandle, f: impl FnOnce(&mut Settings) -> R) -> R {
+    let store = app.state::<SettingsStore>();
+    let mut guard = store.0.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.get_or_insert_with(|| load_settings(app)))
 }
 
 /// Run `f` on the in-memory settings map, loading it from disk on first use.
 /// The lock is held across any save `f` does, so the file on disk always
 /// matches the order changes were made in.
 fn with_settings<R>(app: &AppHandle, f: impl FnOnce(&mut HashMap<String, String>) -> R) -> R {
-    let store = app.state::<SettingsStore>();
-    let mut guard = store.0.lock().unwrap_or_else(|e| e.into_inner());
-    f(guard.get_or_insert_with(|| load_settings_file(app)))
+    with_store(app, |s| f(&mut s.app))
 }
 
 fn read_setting(app: &AppHandle, key: &str) -> Option<String> {
-    with_settings(app, |map| map.get(key).cloned())
+    with_store(app, |s| {
+        let primary = match StoreFile::for_key(key) {
+            StoreFile::App => &s.app,
+            StoreFile::Addons => &s.addons,
+        };
+        // A failed migration leaves add-on keys in settings.json, so fall back to it.
+        primary.get(key).or_else(|| s.app.get(key)).cloned()
+    })
 }
 
 /// Whether the in-app updater can self-update this install. Tauri's Linux
@@ -144,22 +241,29 @@ fn store_get(app: AppHandle, key: String) -> Option<String> {
 
 #[tauri::command]
 fn store_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
-    with_settings(&app, |map| {
+    let file = StoreFile::for_key(&key);
+    with_store(&app, |s| {
+        let map = s.map(file);
         if map.get(&key) == Some(&value) {
             return Ok(());
         }
         map.insert(key, value);
-        save_settings_file(&app, map)
+        save_store_file(&app, file, map)
     })
 }
 
 #[tauri::command]
 fn store_remove(app: AppHandle, key: String) -> Result<(), String> {
-    with_settings(&app, |map| {
+    let file = StoreFile::for_key(&key);
+    with_store(&app, |s| {
+        if matches!(file, StoreFile::Addons) && s.app.remove(&key).is_some() {
+            save_store_file(&app, StoreFile::App, &s.app)?;
+        }
+        let map = s.map(file);
         if map.remove(&key).is_none() {
             return Ok(());
         }
-        save_settings_file(&app, map)
+        save_store_file(&app, file, map)
     })
 }
 
