@@ -1,6 +1,6 @@
 // Per-category settings shapes + defaults for the PoE1 Regex tab. Unlike the
 // PoE2 builder (src/lib/regex/settings.ts), most PoE1 categories don't share
-// one AND/OR group model — poe.re's Vendor/Expedition/Heist/named-list tools
+// one AND/OR group model — the Vendor/Heist/named-list tools
 // are flat ORs, while Items/Jewel/Flasks/Map-mods have their own bespoke
 // prefix/suffix + numeric-threshold shapes. Each category's settings mirror
 // its own generator's needs directly rather than forcing a common shape.
@@ -176,12 +176,13 @@ export interface MapModsSettings {
   badIds: number[];
   allGoodMods: boolean; // true = AND ("all"), false = OR ("any")
   displayNightmareMods: boolean;
-  quantity: string;
+  atlasDrops: string;
   packsize: string;
   mapDropChance: string;
   itemRarity: string;
   currency: string;
-  scarab: string;
+  threads: string;
+  divination: string;
   anyYield: boolean; // OR the yield terms instead of requiring all of them
   optimizeQuant: boolean; // shared by every yield except packsize
   optimizePacksize: boolean;
@@ -191,7 +192,7 @@ export interface MapModsSettings {
   unidentifiedInclude: boolean;
   filterRarity: { normal: boolean; magic: boolean; rare: boolean };
   rarityInclude: boolean;
-  quality: { regular: string; currency: string; divination: string; rarity: string; packSize: string; scarab: string };
+  quality: { quantity: string; currency: string; divination: string; rarity: string; packSize: string; threads: string };
   optimizeQuality: boolean;
   anyQuality: boolean;
   resultSettings: ResultSettings;
@@ -202,12 +203,13 @@ export const defaultMapModsSettings = (): MapModsSettings => ({
   badIds: [],
   allGoodMods: true,
   displayNightmareMods: true,
-  quantity: '',
+  atlasDrops: '',
   packsize: '',
   mapDropChance: '',
   itemRarity: '',
   currency: '',
-  scarab: '',
+  threads: '',
+  divination: '',
   anyYield: false,
   optimizeQuant: true,
   optimizePacksize: true,
@@ -217,37 +219,9 @@ export const defaultMapModsSettings = (): MapModsSettings => ({
   unidentifiedInclude: true,
   filterRarity: { normal: false, magic: false, rare: false },
   rarityInclude: true,
-  quality: { regular: '', currency: '', divination: '', rarity: '', packSize: '', scarab: '' },
+  quality: { quantity: '', currency: '', divination: '', rarity: '', packSize: '', threads: '' },
   optimizeQuality: true,
   anyQuality: false,
-  resultSettings: defaultResultSettings(),
-});
-
-// ── Boat ─────────────────────────────────────────────────────────────────────
-export interface BoatSettings {
-  goodIds: number[];
-  allGoodMods: boolean; // true = AND ("all"), false = OR ("any")
-  filterAdjacent: boolean;
-  adjacentInclude: boolean; // true = require the "adjacent" modifier, false = exclude it
-  areas: string[]; // BOAT_AREAS regex strings
-  resultSettings: ResultSettings;
-}
-export const defaultBoatSettings = (): BoatSettings => ({
-  goodIds: [],
-  allGoodMods: false,
-  filterAdjacent: false,
-  adjacentInclude: true,
-  areas: [],
-  resultSettings: defaultResultSettings(),
-});
-
-// ── Expedition ───────────────────────────────────────────────────────────────
-export interface ExpeditionSettings {
-  selectedBaseTypes: string[];
-  resultSettings: ResultSettings;
-}
-export const defaultExpeditionSettings = (): ExpeditionSettings => ({
-  selectedBaseTypes: [],
   resultSettings: defaultResultSettings(),
 });
 
@@ -293,17 +267,15 @@ export const defaultFlaskSettings = (): FlaskSettings => ({
   resultSettings: defaultResultSettings(),
 });
 
-// ── Beast / Tattoo / Runegraft / Scarab (flat named-list picks) ─────────────
+// ── Beast / Tattoo / Runegraft (flat named-list picks) ──────────────────────
 export interface BeastSettings {
   selected: string[]; // beast names
   includeHarvest: boolean;
-  redBeastsOnly: boolean;
   resultSettings: ResultSettings;
 }
 export const defaultBeastSettings = (): BeastSettings => ({
   selected: [],
   includeHarvest: true,
-  redBeastsOnly: false,
   resultSettings: defaultResultSettings(),
 });
 
@@ -326,12 +298,6 @@ export const defaultRunegraftSettings = (): RunegraftSettings => ({
   resultSettings: defaultResultSettings(),
 });
 
-export interface ScarabSettings {
-  selected: string[]; // scarab names
-  resultSettings: ResultSettings;
-}
-export const defaultScarabSettings = (): ScarabSettings => ({ selected: [], resultSettings: defaultResultSettings() });
-
 // ── Aggregate ────────────────────────────────────────────────────────────────
 export interface Settings {
   vendor: VendorSettings;
@@ -339,14 +305,11 @@ export interface Settings {
   items: ItemsSettings;
   jewel: JewelSettings;
   mapMods: MapModsSettings;
-  boat: BoatSettings;
-  expedition: ExpeditionSettings;
   heist: HeistSettings;
   flasks: FlaskSettings;
   beast: BeastSettings;
   tattoo: TattooSettings;
   runegraft: RunegraftSettings;
-  scarab: ScarabSettings;
 }
 
 export function defaultSettings(): Settings {
@@ -356,18 +319,15 @@ export function defaultSettings(): Settings {
     items: defaultItemsSettings(),
     jewel: defaultJewelSettings(),
     mapMods: defaultMapModsSettings(),
-    boat: defaultBoatSettings(),
-    expedition: defaultExpeditionSettings(),
     heist: defaultHeistSettings(),
     flasks: defaultFlaskSettings(),
     beast: defaultBeastSettings(),
     tattoo: defaultTattooSettings(),
     runegraft: defaultRunegraftSettings(),
-    scarab: defaultScarabSettings(),
   };
 }
 
 export const CATEGORY_ORDER: Category[] = [
-  'vendor', 'gems', 'items', 'mapMods', 'boat', 'expedition', 'heist',
-  'flasks', 'beast', 'tattoo', 'runegraft', 'scarab', 'jewel',
+  'vendor', 'gems', 'items', 'mapMods', 'heist',
+  'flasks', 'beast', 'tattoo', 'runegraft', 'jewel',
 ];

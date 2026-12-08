@@ -5,7 +5,6 @@
 
 import type {
   BeastEntry,
-  ExpeditionData,
   FlaskModsData,
   GemToken,
   HeistData,
@@ -14,7 +13,6 @@ import type {
   JewelData,
   MapModsData,
   NamedRegexEntry,
-  ScarabsData,
 } from './types';
 
 function cachedFetch<T>(path: string): () => Promise<T> {
@@ -44,11 +42,8 @@ export const loadItemMods = cachedFetch<ItemModsData>('/generated/poe1/ItemMods.
 export const loadItemBases = cachedFetch<BaseType[]>('/generated/poe1/ItemBases.min.json');
 export const loadJewel = cachedFetch<JewelData>('/generated/poe1/Jewel.min.json');
 export const loadMapMods = cachedFetch<MapModsData>('/generated/poe1/MapMods.min.json');
-export const loadBoatMods = cachedFetch<MapModsData>('/generated/poe1/BoatMods.min.json');
-export const loadExpedition = cachedFetch<ExpeditionData>('/generated/poe1/Expedition.min.json');
 export const loadHeist = cachedFetch<HeistData>('/generated/poe1/Heist.min.json');
 export const loadFlaskMods = cachedFetch<FlaskModsData>('/generated/poe1/FlaskMods.min.json');
 export const loadBeasts = cachedFetch<BeastEntry[]>('/generated/poe1/BeastRegex.min.json');
 export const loadTattoos = cachedFetch<NamedRegexEntry[]>('/generated/poe1/Tattoo.min.json');
 export const loadRunegrafts = cachedFetch<NamedRegexEntry[]>('/generated/poe1/Runegraft.min.json');
-export const loadScarabs = cachedFetch<ScarabsData>('/generated/poe1/Scarabs.min.json');

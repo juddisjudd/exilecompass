@@ -1,7 +1,5 @@
-// Shared data shapes for the PoE1 Regex tab. Ported from poe.re
-// — see tools/poe1-regex-source/ for the vendored originals and
-// tools/build-poe1-regex-data.mjs for how they're converted to the JSON this
-// module's loaders fetch at runtime (static/generated/poe1/*.min.json).
+// Shared data shapes for the PoE1 Regex tab. tools/regex-data generates the
+// JSON this module's loaders fetch at runtime (static/generated/poe1/*.min.json).
 
 export type Category =
   | 'vendor'
@@ -9,14 +7,11 @@ export type Category =
   | 'items'
   | 'jewel'
   | 'mapMods'
-  | 'boat'
-  | 'expedition'
   | 'heist'
   | 'flasks'
   | 'beast'
   | 'tattoo'
-  | 'runegraft'
-  | 'scarab';
+  | 'runegraft';
 
 // ── Gems ─────────────────────────────────────────────────────────────────────
 export interface GemTokenOptions {
@@ -84,10 +79,8 @@ export interface JewelData {
 
 // ── Map mods ─────────────────────────────────────────────────────────────────
 export interface MapModTokenOptions {
-  scary: number;
   nm: boolean;
   prefix: boolean;
-  rewards?: string[];
 }
 export interface MapModToken {
   id: number;
@@ -106,20 +99,6 @@ export interface MapModsData {
   tokens: MapModToken[];
   optimizationTable: Record<string, TokenOptimization>;
 }
-
-// ── Expedition ───────────────────────────────────────────────────────────────
-export interface ExpeditionItem {
-  id: string;
-  name: string;
-  baseType: string;
-  icon: string;
-}
-export interface ExpeditionBaseType {
-  baseType: string;
-  regex: string;
-  items: ExpeditionItem[];
-}
-export type ExpeditionData = Record<string, ExpeditionBaseType>;
 
 // ── Heist ────────────────────────────────────────────────────────────────────
 export interface HeistContractType {
@@ -161,7 +140,6 @@ export interface BeastEntry {
   recipe: string;
   regex: string;
   harvest: boolean;
-  red: boolean;
 }
 
 // ── Tattoo / Runegraft (identical shape) ────────────────────────────────────
@@ -170,13 +148,3 @@ export interface NamedRegexEntry {
   regex: string;
   [nameField: string]: string;
 }
-
-// ── Scarab ───────────────────────────────────────────────────────────────────
-export interface ScarabEntry {
-  name: string;
-  regex: string;
-  icon: string;
-  description: string;
-  flavourText: string;
-}
-export type ScarabsData = Record<string, ScarabEntry>;

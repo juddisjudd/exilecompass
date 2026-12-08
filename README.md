@@ -396,9 +396,9 @@ ExileCompass builds on data and code from other community projects:
   guide is built on.
 - **[Exile-UI](https://github.com/Lailloken/Exile-UI)** (Lailloken): the
   Act-Decoder zone layout images.
-- **[poe.re](https://github.com/veiset/poe.re)** (veiset): the PoE1 regex
-  data and the PoE2 stash-search regex builder are ported from it, and its
-  regex data is synced into ExileCompass automatically.
+- **[poe.re](https://github.com/veiset/poe.re)** (veiset): the PoE1 and PoE2
+  regex builders are ported from it. Their data is built from the game files
+  with [ggpk-explorer](https://github.com/juddisjudd/ggpk-explorer).
 - **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)** (k2-fsa / Next-gen
   Kaldi): the offline keyword-spotting engine and model behind voice commands.
 - **[Path of Building (PoE1)](https://github.com/PathOfBuildingCommunity/PathOfBuilding)**:

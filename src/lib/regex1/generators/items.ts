@@ -26,8 +26,6 @@ export function buildAffixMap(data: ItemModsData): Record<string, AffixMapEntry>
   return map;
 }
 
-const digitRegex = /\d+/;
-
 function numberFragment(value: string | undefined): string | undefined {
   if (value === undefined || value === '') return undefined;
   return generateNumberRegex(value, false).replaceAll('.', '\\d');
@@ -45,7 +43,7 @@ export function generateRareItemRegex(affixMap: Record<string, AffixMapEntry>, s
       const onIndex = e.mod.on[0];
       const onValue = onIndex !== undefined ? e.values[onIndex] : undefined;
       const onFragment = numberFragment(onValue);
-      const regex = onFragment !== undefined ? e.mod.regex.replace(digitRegex, onFragment) : e.mod.regex;
+      const regex = onFragment !== undefined ? e.mod.regex.replace('\\d+', () => onFragment) : e.mod.regex;
 
       const numbersBefore = e.mod.before
         .map((i) => numberFragment(e.values[i]))
@@ -81,8 +79,9 @@ export function generateMagicItemRegex(affixMap: Record<string, AffixMapEntry>, 
     .map(([key]) => affixMap[key])
     .filter((m): m is AffixMapEntry => !!m && m.key.startsWith(settings.baseType));
 
-  const prefixes = mods.filter((m) => m.affixtype === 'PREFIX').map((m) => m.desc);
-  const suffixes = mods.filter((m) => m.affixtype === 'SUFFIX').map((m) => m.desc);
+  const affixNames = (type: 'PREFIX' | 'SUFFIX') => [...new Set(mods.filter((m) => m.affixtype === type).flatMap((m) => m.affixes.map((a) => a.desc)))];
+  const prefixes = affixNames('PREFIX');
+  const suffixes = affixNames('SUFFIX');
   const item = settings.item;
   const openAffix = settings.magicMatchMode === 'openAffix';
   const bothRequired = settings.magicMatchMode === 'prefixAndSuffix';

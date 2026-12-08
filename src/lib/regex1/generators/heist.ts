@@ -1,6 +1,6 @@
 // Ported verbatim from poe.re's poe/src/pages/heist/Heist.tsx generator
 // functions. Heist emits real regex metacharacters unquoted (`.*`, `[3-5]`) —
-// a different quoting philosophy than Vendor/Expedition's literal-substring
+// a different quoting philosophy than Vendor's literal-substring
 // approach, so don't reuse those categories' quoting helpers here.
 import type { HeistData } from '../types';
 import { appendResultExtras, type HeistSettings } from '../settings';

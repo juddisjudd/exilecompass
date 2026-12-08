@@ -1,17 +1,18 @@
-name: Regex Sync
+name: Regex Data
 
-# Polls veiset/poe.re for changes to the regex data ExileCompass vendors
-# (tools/sync-regex-upstream.mjs lists the exact files). When anything
-# changed: commit the refreshed data to main, bump a patch version, tag it,
-# and dispatch release.yml on that tag so a new build ships on its own.
-# Polling, because poe.re is a third-party repo — nothing there can call us.
+# Rebuilds the Regex tabs' data from the live game files: ggpk-explorer
+# exports both games from GGG's patch CDN and tools/regex-data turns the
+# export into the JSON the app loads. When a patch changed any of it: commit
+# the data to main, bump a patch version, tag it, and dispatch release.yml on
+# that tag so a new build ships on its own. Polling, because nothing tells us
+# a patch went out.
 #
 # Any failure opens (or comments on) an issue labelled `regex-sync`; the next
-# green run closes it. poe.re reshuffles its generated files every few weeks,
-# and in Sep 2026 four straight failures went unnoticed for a day.
+# green run closes it. In Sep 2026 four straight failures went unnoticed for
+# a day.
 #
 # Manual runs (workflow_dispatch) accept `release: false` to only commit the
-# refreshed data, with no version bump / tag / build.
+# rebuilt data, with no version bump / tag / build.
 
 on:
   schedule:
@@ -36,7 +37,7 @@ env:
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
-  sync:
+  build:
     runs-on: ubuntu-latest
 
     steps:
@@ -45,12 +46,6 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-
-      - name: Checkout poe.re
-        uses: actions/checkout@v6
-        with:
-          repository: veiset/poe.re
-          path: upstream
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -63,43 +58,54 @@ jobs:
         with:
           node-version: 24
 
+      # The CLI reads the community dat schema but only the app downloads it.
+      - name: Install ggpk-explorer
+        id: install
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh release download -R juddisjudd/ggpk-explorer -p '*-linux-x64.deb' -p SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          sudo apt-get install -y ./ggpk-explorer-*-linux-x64.deb
+          curl -sSfL -o schema.min.json https://github.com/poe-tool-dev/dat-schema/releases/latest/download/schema.min.json
+          echo "GGPK_SCHEMA=$RUNNER_TEMP/schema.min.json" >> "$GITHUB_ENV"
+
       # The log is kept for the failure issue below. It lives outside the
       # checkout: release.mjs refuses a dirty tree, and an untracked file in
       # the repo root counts — that alone failed every release for a day in
       # Sep 2026.
-      - name: Sync regex data
-        id: sync
+      - name: Build regex data
+        id: build
         run: |
           set -o pipefail
-          bun tools/sync-regex-upstream.mjs --upstream upstream 2>&1 | tee "$RUNNER_TEMP/sync.log"
-          rm -rf upstream
+          bun install --frozen-lockfile
+          bun tools/regex-data/build.ts 2>&1 | tee "$RUNNER_TEMP/build.log"
 
-      # A data-only sync can still break the build if poe.re changes a shape
-      # the app's types depend on (e.g. relicData.ts) — catch it before tagging.
+      # New game data can still break the build if a dataset's shape no
+      # longer fits the app's types (e.g. relicData.ts): catch it before tagging.
       - name: Type check
         id: check
-        if: steps.sync.outputs.changed == 'true'
-        run: |
-          bun install --frozen-lockfile
-          bun run check
+        if: steps.build.outputs.changed == 'true'
+        run: bun run check
 
       - name: Commit
         id: commit
-        if: steps.sync.outputs.changed == 'true'
+        if: steps.build.outputs.changed == 'true'
         env:
-          COMMIT: ${{ steps.sync.outputs.commit }}
+          PATCHES: ${{ steps.build.outputs.patches }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A tools/poe1-regex-source tools/regex-upstream.lock.json static/generated src/lib/regex/relicData.ts
-          git commit -m "Sync regex data from poe.re@${COMMIT::7}"
+          git add -A static/generated src/lib/regex/relicData.ts tools/regex-data.lock.json
+          git commit -m "Rebuild regex data for $PATCHES"
 
       # release.mjs bumps + commits + tags + pushes. A tag pushed with the
       # workflow's own token never fires release.yml's `push` trigger, so
       # dispatch it on the new tag explicitly.
       - name: Release
         id: release
-        if: steps.sync.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.release)
+        if: steps.build.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -110,47 +116,48 @@ jobs:
 
       - name: Push without releasing
         id: push
-        if: steps.sync.outputs.changed == 'true' && !(github.event_name == 'schedule' || inputs.release)
+        if: steps.build.outputs.changed == 'true' && !(github.event_name == 'schedule' || inputs.release)
         run: git push origin HEAD
 
-      # Names the failed step: a release-path failure used to be reported with
-      # the sync-script wording and got misread as poe.re breaking the sync.
+      # Names the failed step, so a release-path failure isn't misread as the
+      # game data breaking the build.
       - name: Report failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          SYNC: ${{ steps.sync.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          BUILD: ${{ steps.build.outcome }}
           CHECK: ${{ steps.check.outcome }}
           COMMIT: ${{ steps.commit.outcome }}
           RELEASE: ${{ steps.release.outcome }}
           PUSH: ${{ steps.push.outcome }}
         run: |
-          gh label create regex-sync --force --color d73a4a --description "The scheduled poe.re regex sync is failing"
+          gh label create regex-sync --force --color d73a4a --description "The scheduled regex data build is failing"
           failed=unknown
-          for s in "sync:$SYNC" "check:$CHECK" "commit:$COMMIT" "release:$RELEASE" "push:$PUSH"; do
+          for s in "install:$INSTALL" "build:$BUILD" "check:$CHECK" "commit:$COMMIT" "release:$RELEASE" "push:$PUSH"; do
             if [ "${s#*:}" = failure ]; then failed=${s%%:*}; break; fi
           done
           {
             echo "Run [#${GITHUB_RUN_NUMBER}](${RUN_URL}) failed at the **${failed}** step."
-            if [ -f "$RUNNER_TEMP/sync.log" ]; then
+            if [ -f "$RUNNER_TEMP/build.log" ]; then
               echo
               echo '```'
-              tail -n 30 "$RUNNER_TEMP/sync.log"
+              tail -n 30 "$RUNNER_TEMP/build.log"
               echo '```'
             fi
             echo
-            if [ "$failed" = sync ]; then
-              echo 'Nothing syncs until tools/sync-regex-upstream.mjs (and, for PoE1 data, tools/build-poe1-regex-data.mjs) follows poe.re again.'
-            else
-              echo 'The data synced fine; the failure is after it, so read the run log rather than poe.re.'
-            fi
+            case "$failed" in
+              install) echo 'ggpk-explorer (its latest release) or the dat schema could not be downloaded or installed.' ;;
+              build) echo 'A patch changed the game data in a way tools/regex-data (or ggpk-explorer) does not handle yet.' ;;
+              *) echo 'The data built fine; the failure is after it, so read the run log rather than the game data.' ;;
+            esac
             echo 'Failing runs keep commenting here every 6 hours; the first green run closes this issue.'
           } > "$RUNNER_TEMP/body.md"
           existing=$(gh issue list --label regex-sync --state open --json number --jq '.[0].number')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body-file "$RUNNER_TEMP/body.md"
           else
-            gh issue create --title "Regex sync is failing" --label regex-sync --body-file "$RUNNER_TEMP/body.md"
+            gh issue create --title "Regex data build is failing" --label regex-sync --body-file "$RUNNER_TEMP/body.md"
           fi
 
       - name: Close failure issue

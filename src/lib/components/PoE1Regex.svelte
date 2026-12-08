@@ -12,7 +12,6 @@
   } from '#lib/regex1/builderState.svelte.js';
   import type { Category, GemToken } from '#lib/regex1/types.js';
   import { GIANNA_PRESET, GIANNA_PLUS_ONE_PRESET } from '#lib/regex1/generators/heist.js';
-  import { BOAT_AREAS } from '#lib/regex1/generators/boat.js';
 
   onMount(() => {
     initBuilder1();
@@ -33,29 +32,23 @@
   let jewelSuffixFilter = $state('');
   let mapModGoodFilter = $state('');
   let mapModBadFilter = $state('');
-  let boatFilter = $state('');
-  let expeditionFilter = $state('');
   let flaskPrefixFilter = $state('');
   let flaskSuffixFilter = $state('');
   let beastFilter = $state('');
   let tattooFilter = $state('');
   let runegraftFilter = $state('');
   let runegraftTattooFilter = $state('');
-  let scarabFilter = $state('');
 
   const CATEGORIES: { id: Category; label: () => string }[] = [
     { id: 'vendor', label: () => m.poe1regex_cat_vendor() },
     { id: 'gems', label: () => m.poe1regex_cat_gems() },
     { id: 'items', label: () => m.poe1regex_cat_items() },
     { id: 'mapMods', label: () => m.poe1regex_cat_mapmods() },
-    { id: 'boat', label: () => m.poe1regex_cat_boat() },
-    { id: 'expedition', label: () => m.poe1regex_cat_expedition() },
     { id: 'heist', label: () => m.poe1regex_cat_heist() },
     { id: 'flasks', label: () => m.poe1regex_cat_flasks() },
     { id: 'beast', label: () => m.poe1regex_cat_beast() },
     { id: 'tattoo', label: () => m.poe1regex_cat_tattoo() },
     { id: 'runegraft', label: () => m.poe1regex_cat_runegraft() },
-    { id: 'scarab', label: () => m.poe1regex_cat_scarab() },
     { id: 'jewel', label: () => m.poe1regex_cat_jewel() },
   ];
 
@@ -453,42 +446,6 @@
           {/each}
         {/if}
 
-      {:else if builder1.category === 'boat'}
-        {#if !builder1.boatModsData}
-          <span class="empty-hint">{m.regex_loading()}</span>
-        {:else}
-          <div class="group-label">{m.poe1regex_boat_areas()}</div>
-          {#each BOAT_AREAS as area (area.regex)}
-            <label class="opt" class:on={settings.boat.areas.includes(area.regex)}>
-              <input type="checkbox" checked={settings.boat.areas.includes(area.regex)} onchange={() => toggleInArray(settings.boat.areas, area.regex)} />
-              <span>{area.regex}<span class="pick-row-sub"> · {area.description}</span></span>
-            </label>
-          {/each}
-
-          <label class="opt" class:on={settings.boat.filterAdjacent} style="margin-top:8px">
-            <input type="checkbox" checked={settings.boat.filterAdjacent} onchange={(e) => (settings.boat.filterAdjacent = e.currentTarget.checked)} />
-            <span>{m.poe1regex_boat_adjacent()}</span>
-          </label>
-          {#if settings.boat.filterAdjacent}
-            <div class="seg-row">
-              <button class="seg-btn" class:active={settings.boat.adjacentInclude} onclick={() => (settings.boat.adjacentInclude = true)} type="button">{m.poe1regex_mapmods_include()}</button>
-              <button class="seg-btn" class:active={!settings.boat.adjacentInclude} onclick={() => (settings.boat.adjacentInclude = false)} type="button">{m.poe1regex_mapmods_exclude()}</button>
-            </div>
-          {/if}
-
-          <div class="group-label">{m.poe1regex_mapmods_good()}</div>
-          <div class="seg-row">
-            <button class="seg-btn" class:active={settings.boat.allGoodMods} onclick={() => (settings.boat.allGoodMods = true)} type="button">{m.poe1regex_mapmods_good_all()}</button>
-            <button class="seg-btn" class:active={!settings.boat.allGoodMods} onclick={() => (settings.boat.allGoodMods = false)} type="button">{m.poe1regex_mapmods_good_any()}</button>
-          </div>
-          <input class="custom-input" bind:value={boatFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" />
-          <div class="pick-list pick-list-tall">
-            {#each [...builder1.boatModsData.tokens].sort((a, b) => a.options.scary - b.options.scary).filter((t) => matches(t.rawText, boatFilter)) as t (t.id)}
-              <button type="button" class="pick-row" class:on={settings.boat.goodIds.includes(t.id)} onclick={() => toggleInArray(settings.boat.goodIds, t.id)}>{t.rawText}<span class="pick-row-sub"> · {t.options.prefix ? 'P' : 'S'}</span></button>
-            {/each}
-          </div>
-        {/if}
-
       {:else if builder1.category === 'mapMods'}
         {#if !builder1.mapModsData}
           <span class="empty-hint">{m.regex_loading()}</span>
@@ -519,12 +476,13 @@
           </div>
 
           <div class="group-label">{m.poe1regex_mapmods_structural()}</div>
-          <div class="kv"><span>{m.poe1regex_mapmods_quantity()}</span><input type="text" bind:value={settings.mapMods.quantity} /></div>
+          <div class="kv"><span>{m.poe1regex_mapmods_atlas_drops()}</span><input type="text" bind:value={settings.mapMods.atlasDrops} /></div>
           <div class="kv"><span>{m.poe1regex_mapmods_packsize()}</span><input type="text" bind:value={settings.mapMods.packsize} /></div>
           <div class="kv"><span>{m.poe1regex_mapmods_dropchance()}</span><input type="text" bind:value={settings.mapMods.mapDropChance} /></div>
           <div class="kv"><span>{m.poe1regex_mapmods_itemrarity()}</span><input type="text" bind:value={settings.mapMods.itemRarity} /></div>
           <div class="kv"><span>{m.poe1regex_mapmods_currency()}</span><input type="text" bind:value={settings.mapMods.currency} /></div>
-          <div class="kv"><span>{m.poe1regex_mapmods_scarab()}</span><input type="text" bind:value={settings.mapMods.scarab} /></div>
+          <div class="kv"><span>{m.poe1regex_mapmods_threads()}</span><input type="text" bind:value={settings.mapMods.threads} /></div>
+          <div class="kv"><span>{m.poe1regex_mapmods_divination()}</span><input type="text" bind:value={settings.mapMods.divination} /></div>
           <label class="opt" class:on={settings.mapMods.anyYield}><input type="checkbox" checked={settings.mapMods.anyYield} onchange={(e) => (settings.mapMods.anyYield = e.currentTarget.checked)} /><span>{m.poe1regex_mapmods_yield_any()}</span></label>
           <label class="opt" class:on={settings.mapMods.optimizeQuant}>
             <input type="checkbox" checked={settings.mapMods.optimizeQuant} onchange={(e) => (settings.mapMods.optimizeQuant = e.currentTarget.checked)} />
@@ -567,29 +525,14 @@
           </div>
 
           <div class="group-label">{m.poe1regex_mapmods_quality()}</div>
-          <div class="kv"><span>Regular</span><input type="text" bind:value={settings.mapMods.quality.regular} /></div>
+          <div class="kv"><span>Quantity</span><input type="text" bind:value={settings.mapMods.quality.quantity} /></div>
           <div class="kv"><span>Currency</span><input type="text" bind:value={settings.mapMods.quality.currency} /></div>
           <div class="kv"><span>Divination</span><input type="text" bind:value={settings.mapMods.quality.divination} /></div>
           <div class="kv"><span>Rarity</span><input type="text" bind:value={settings.mapMods.quality.rarity} /></div>
           <div class="kv"><span>Pack Size</span><input type="text" bind:value={settings.mapMods.quality.packSize} /></div>
-          <div class="kv"><span>Scarab</span><input type="text" bind:value={settings.mapMods.quality.scarab} /></div>
+          <div class="kv"><span>Threads</span><input type="text" bind:value={settings.mapMods.quality.threads} /></div>
           <label class="opt" class:on={settings.mapMods.optimizeQuality}><input type="checkbox" checked={settings.mapMods.optimizeQuality} onchange={(e) => (settings.mapMods.optimizeQuality = e.currentTarget.checked)} /><span>{m.poe1regex_mapmods_optimize()}</span></label>
           <label class="opt" class:on={settings.mapMods.anyQuality}><input type="checkbox" checked={settings.mapMods.anyQuality} onchange={(e) => (settings.mapMods.anyQuality = e.currentTarget.checked)} /><span>{m.poe1regex_mapmods_quality_any()}</span></label>
-        {/if}
-
-      {:else if builder1.category === 'expedition'}
-        {#if !builder1.expeditionData}
-          <span class="empty-hint">{m.regex_loading()}</span>
-        {:else}
-          <p class="field-help-inline">{m.poe1regex_expedition_hint()}</p>
-          <input class="custom-input" bind:value={expeditionFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" />
-          <div class="pick-list pick-list-tall">
-            {#each Object.entries(builder1.expeditionData).filter(([key, v]) => matches(key, expeditionFilter) || v.items.some((i) => matches(i.name, expeditionFilter))) as [key, v] (key)}
-              <button type="button" class="pick-row" class:on={settings.expedition.selectedBaseTypes.includes(key)} onclick={() => toggleInArray(settings.expedition.selectedBaseTypes, key)}>
-                {key}<span class="pick-row-sub"> — {v.items.map((i) => i.name).join(', ')}</span>
-              </button>
-            {/each}
-          </div>
         {/if}
 
       {:else if builder1.category === 'heist'}
@@ -642,10 +585,9 @@
           <span class="empty-hint">{m.regex_loading()}</span>
         {:else}
           <label class="opt" class:on={settings.beast.includeHarvest}><input type="checkbox" checked={settings.beast.includeHarvest} onchange={(e) => (settings.beast.includeHarvest = e.currentTarget.checked)} /><span>{m.poe1regex_beast_harvest()}</span></label>
-          <label class="opt" class:on={settings.beast.redBeastsOnly}><input type="checkbox" checked={settings.beast.redBeastsOnly} onchange={(e) => (settings.beast.redBeastsOnly = e.currentTarget.checked)} /><span>{m.poe1regex_beast_red()}</span></label>
           <input class="custom-input" bind:value={beastFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" />
           <div class="pick-list pick-list-tall">
-            {#each builder1.beasts.filter((b) => (settings.beast.includeHarvest || !b.harvest) && (!settings.beast.redBeastsOnly || b.red) && matches(b.beast, beastFilter)) as b (b.beast)}
+            {#each builder1.beasts.filter((b) => (settings.beast.includeHarvest || !b.harvest) && matches(b.beast, beastFilter)) as b (b.beast)}
               <button type="button" class="pick-row" class:on={settings.beast.selected.includes(b.beast)} onclick={() => toggleInArray(settings.beast.selected, b.beast)}>{b.beast}</button>
             {/each}
           </div>
@@ -687,17 +629,6 @@
           {/if}
         {/if}
 
-      {:else if builder1.category === 'scarab'}
-        {#if !builder1.scarabs}
-          <span class="empty-hint">{m.regex_loading()}</span>
-        {:else}
-          <input class="custom-input" bind:value={scarabFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" />
-          <div class="pick-list pick-list-tall">
-            {#each Object.entries(builder1.scarabs).filter(([, v]) => matches(v.name, scarabFilter)) as [key, v] (key)}
-              <button type="button" class="pick-row" class:on={settings.scarab.selected.includes(key)} onclick={() => toggleInArray(settings.scarab.selected, key)}>{v.name}<span class="pick-row-sub"> — {v.description}</span></button>
-            {/each}
-          </div>
-        {/if}
       {/if}
     </div>
 

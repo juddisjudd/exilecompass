@@ -8,18 +8,19 @@ import type { MapModsData } from '../types';
 import { appendResultExtras, type MapModsSettings } from '../settings';
 
 const STATIC = {
-  quantity: 'm q.*',
-  packsize: 'iz.*',
+  atlasDrops: 'as d.*',
+  packsize: 'r pa.*',
   mapdrop: 're maps.*',
   itemrarity: 'm rar.*',
   currency: 'cy:.*',
-  scarab: 'sca.*',
-  quality_regular: 'ty \\(Quantity\\):.*',
+  threads: 'e thr.*',
+  divination: 'e div.*',
+  quality_quantity: 'ty \\(Quantity\\):.*',
   quality_currency: '\\(Curr.*',
-  quality_divination: 'div.*',
-  quality_rarity: 'ty\\).*',
+  quality_divination: '\\(div.*',
+  quality_rarity: '\\(rar.*',
   quality_packsize: 'ze\\).*',
-  quality_scarab: '\\(sca.*',
+  quality_threads: '\\(th.*',
   rarity_prefix: 'y: ',
   rarity_normal: 'n',
   rarity_magic: 'm',
@@ -61,7 +62,7 @@ function generateOptimizationKeys(arr: number[], maxLength: number): string[] {
 
 function optimizedRegexTokens(selectedIds: number[], data: MapModsData): string[] {
   const maxLength = optimizationSize(selectedIds.length);
-  const optimizationKeys = generateOptimizationKeys(selectedIds, maxLength);
+  const optimizationKeys = generateOptimizationKeys([...selectedIds].sort((a, b) => a - b), maxLength);
 
   let optimizedRegex: string[] = [];
   const unoptimizedIds = optimizationKeys.reduce((ids, key) => {
@@ -122,12 +123,13 @@ function addQuantifier(prefix: string, value: string): string {
 
 function yieldQualifier(settings: MapModsSettings): string {
   const result = [
-    addQuantifier(STATIC.quantity, generateNumberRegex(settings.quantity, settings.optimizeQuant)),
+    addQuantifier(STATIC.atlasDrops, generateNumberRegex(settings.atlasDrops, settings.optimizeQuant)),
     addQuantifier(STATIC.packsize, generateNumberRegex(settings.packsize, settings.optimizePacksize)),
     addQuantifier(STATIC.mapdrop, generateNumberRegex(settings.mapDropChance, settings.optimizeQuant)),
     addQuantifier(STATIC.itemrarity, generateNumberRegex(settings.itemRarity, settings.optimizeQuant)),
     addQuantifier(STATIC.currency, generateNumberRegex(settings.currency, settings.optimizeQuant)),
-    addQuantifier(STATIC.scarab, generateNumberRegex(settings.scarab, settings.optimizeQuant)),
+    addQuantifier(STATIC.threads, generateNumberRegex(settings.threads, settings.optimizeQuant)),
+    addQuantifier(STATIC.divination, generateNumberRegex(settings.divination, settings.optimizeQuant)),
   ].filter((e) => e !== '');
   if (!settings.anyYield || result.length === 0) return result.join(' ');
   return `"${result.map((e) => e.slice(1, -1)).join('|')}"`;
@@ -136,12 +138,12 @@ function yieldQualifier(settings: MapModsSettings): string {
 function qualityQualifier(settings: MapModsSettings): string {
   const q = settings.quality;
   const result = [
-    addQuantifier(STATIC.quality_regular, generateNumberRegex(q.regular, settings.optimizeQuality)),
+    addQuantifier(STATIC.quality_quantity, generateNumberRegex(q.quantity, settings.optimizeQuality)),
     addQuantifier(STATIC.quality_currency, generateNumberRegex(q.currency, settings.optimizeQuality)),
     addQuantifier(STATIC.quality_divination, generateNumberRegex(q.divination, settings.optimizeQuality)),
     addQuantifier(STATIC.quality_rarity, generateNumberRegex(q.rarity, settings.optimizeQuality)),
     addQuantifier(STATIC.quality_packsize, generateNumberRegex(q.packSize, settings.optimizeQuality)),
-    addQuantifier(STATIC.quality_scarab, generateNumberRegex(q.scarab, settings.optimizeQuality)),
+    addQuantifier(STATIC.quality_threads, generateNumberRegex(q.threads, settings.optimizeQuality)),
   ].filter((e) => e !== '');
 
   if (settings.anyQuality) {

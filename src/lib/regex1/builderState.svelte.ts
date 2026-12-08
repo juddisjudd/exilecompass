@@ -12,14 +12,11 @@ import {
   loadItemBases,
   loadJewel,
   loadMapMods,
-  loadBoatMods,
-  loadExpedition,
   loadHeist,
   loadFlaskMods,
   loadBeasts,
   loadTattoos,
   loadRunegrafts,
-  loadScarabs,
 } from './loaders';
 import type {
   GemToken,
@@ -27,12 +24,10 @@ import type {
   BaseType,
   JewelData,
   MapModsData,
-  ExpeditionData,
   HeistData,
   FlaskModsData,
   BeastEntry,
   NamedRegexEntry,
-  ScarabsData,
 } from './types';
 
 import { generateVendorRegex } from './generators/vendor';
@@ -40,14 +35,11 @@ import { generateGemsRegex } from './generators/gems';
 import { generateItemsRegex, buildAffixMap } from './generators/items';
 import { generateJewelRegex } from './generators/jewel';
 import { generateMapModRegex } from './generators/mapmods';
-import { generateBoatRegex } from './generators/boat';
-import { generateExpeditionRegex } from './generators/expedition';
 import { generateHeistRegex } from './generators/heist';
 import { generateFlaskRegex } from './generators/flasks';
 import { generateBeastRegex } from './generators/beast';
 import { generateTattooRegex } from './generators/tattoo';
 import { generateRunegraftRegex } from './generators/runegraft';
-import { generateScarabRegex } from './generators/scarab';
 
 export interface Favorite {
   id: number;
@@ -69,14 +61,11 @@ let _itemMods = $state.raw<ItemModsData | null>(null);
 let _itemBases = $state.raw<BaseType[] | null>(null);
 let _jewelData = $state.raw<JewelData | null>(null);
 let _mapModsData = $state.raw<MapModsData | null>(null);
-let _boatModsData = $state.raw<MapModsData | null>(null);
-let _expeditionData = $state.raw<ExpeditionData | null>(null);
 let _heistData = $state.raw<HeistData | null>(null);
 let _flaskModsData = $state.raw<FlaskModsData | null>(null);
 let _beasts = $state.raw<BeastEntry[] | null>(null);
 let _tattoos = $state.raw<NamedRegexEntry[] | null>(null);
 let _runegrafts = $state.raw<NamedRegexEntry[] | null>(null);
-let _scarabs = $state.raw<ScarabsData | null>(null);
 
 const _affixMap = $derived.by(() => (_itemMods ? buildAffixMap(_itemMods) : null));
 
@@ -95,12 +84,6 @@ async function ensureLoaded(category: Category): Promise<void> {
     case 'mapMods':
       if (!_mapModsData) _mapModsData = await loadMapMods();
       break;
-    case 'boat':
-      if (!_boatModsData) _boatModsData = await loadBoatMods();
-      break;
-    case 'expedition':
-      if (!_expeditionData) _expeditionData = await loadExpedition();
-      break;
     case 'heist':
       if (!_heistData) _heistData = await loadHeist();
       break;
@@ -117,9 +100,6 @@ async function ensureLoaded(category: Category): Promise<void> {
       if (!_runegrafts) _runegrafts = await loadRunegrafts();
       if (!_tattoos) _tattoos = await loadTattoos(); // shared by the "include tattoos" merge
       break;
-    case 'scarab':
-      if (!_scarabs) _scarabs = await loadScarabs();
-      break;
   }
 }
 
@@ -135,10 +115,6 @@ const _result = $derived.by(() => {
       return _jewelData ? generateJewelRegex(_settings.jewel, _jewelData.jewelRegular, _jewelData.jewelAbyss) : '';
     case 'mapMods':
       return _mapModsData ? generateMapModRegex(_settings.mapMods, _mapModsData) : '';
-    case 'boat':
-      return _boatModsData ? generateBoatRegex(_boatModsData, _settings.boat) : '';
-    case 'expedition':
-      return _expeditionData ? generateExpeditionRegex(_expeditionData, _settings.expedition) : '';
     case 'heist':
       return _heistData ? generateHeistRegex(_heistData, _settings.heist) : '';
     case 'flasks':
@@ -149,8 +125,6 @@ const _result = $derived.by(() => {
       return _tattoos ? generateTattooRegex(_tattoos, _settings.tattoo) : '';
     case 'runegraft':
       return _runegrafts ? generateRunegraftRegex(_runegrafts, _tattoos ?? [], _settings.runegraft) : '';
-    case 'scarab':
-      return _scarabs ? generateScarabRegex(_scarabs, _settings.scarab) : '';
     default:
       return '';
   }
@@ -196,12 +170,6 @@ export const builder1 = {
   get mapModsData() {
     return _mapModsData;
   },
-  get boatModsData() {
-    return _boatModsData;
-  },
-  get expeditionData() {
-    return _expeditionData;
-  },
   get heistData() {
     return _heistData;
   },
@@ -217,9 +185,6 @@ export const builder1 = {
   get runegrafts() {
     return _runegrafts;
   },
-  get scarabs() {
-    return _scarabs;
-  },
 };
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
@@ -230,8 +195,7 @@ export async function initBuilder1(): Promise<void> {
   const [favRaw] = await Promise.all([persistGet(FAVORITES_KEY), ensureLoaded(_category)]);
   if (favRaw) {
     try {
-      // Favorites saved under a category that no longer exists (poe.re dropped
-      // Map Names in Aug 2026) would crash applyFavorite1 on defaultSettings().
+      // A favorite under a removed category would crash applyFavorite1 on defaultSettings().
       _favorites = (JSON.parse(favRaw) as Favorite[]).filter((f) => CATEGORY_ORDER.includes(f.category));
     } catch {
       _favorites = [];
@@ -241,8 +205,7 @@ export async function initBuilder1(): Promise<void> {
 }
 
 // ── Generic array-selection helpers (used for the many "pick N named things"
-// categories: gems, jewel mods, expedition bases, beasts, tattoos,
-// runegrafts, scarabs). ─────────────────────────────────────────────────────
+// categories: gems, jewel mods, beasts, tattoos, runegrafts). ─────────────────────────────────────────────────────
 export function toggleInArray<T>(arr: T[], value: T): T[] {
   const idx = arr.indexOf(value);
   if (idx >= 0) {
