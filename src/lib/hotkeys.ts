@@ -22,7 +22,7 @@ export const HOTKEY_ACTIONS: HotkeyAction[] = [
   { id: 'toggleHidden', description: 'Hide/show overlay', defaultCombo: 'Ctrl+Shift+H' },
   { id: 'refreshStatus', description: 'Refresh game detection', defaultCombo: 'Ctrl+Shift+R' },
   { id: 'toggleSettings', description: 'Toggle settings panel', defaultCombo: 'Ctrl+Shift+Comma' },
-  { id: 'toggleCampaignTimer', description: 'Start/stop campaign timer', defaultCombo: 'Ctrl+Shift+T' },
+  { id: 'toggleCampaignTimer', description: 'Start/pause run timer', defaultCombo: 'Ctrl+Shift+T' },
   { id: 'campaignCompleteNext', description: 'Complete next campaign objective', defaultCombo: 'Ctrl+Shift+X' },
   { id: 'campaignUndoLast', description: 'Undo last campaign objective', defaultCombo: 'Ctrl+Shift+Z' },
   { id: 'toggleActDecoder', description: 'Toggle Act-Decoder overlay', defaultCombo: 'Ctrl+Shift+D', game: 'poe1' },

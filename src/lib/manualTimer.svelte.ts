@@ -2,17 +2,14 @@
 // two timer modes is active. Both live here rather than inside
 // SpeedrunTimer.svelte because voice commands (+page.svelte) need to drive
 // them, and a component-local $state can't be reached from outside.
-//
-// Unlike campaignTimer, elapsed time is derived on read from a wall-clock
-// anchor instead of a rAF loop, so the value stays correct while the Timer
-// tab is unmounted.
 
-import { persistGet, persistSet } from './persist';
+import { persistGet, persistSet, persistRemove } from './persist';
 
 export type ManualTimerState = 'idle' | 'running' | 'paused';
 export type TimerMode = 'manual' | 'campaign';
 
 const MODE_KEY = 'EXILECOMPASS_TIMER_MODE_V1';
+const STATE_KEY = 'EXILECOMPASS_MANUAL_TIMER_V1';
 
 export interface ManualSplit {
   label: string;
@@ -24,6 +21,13 @@ export interface ManualSplit {
 // falls back to "Split N" once labels run out.
 const DEFAULT_LABELS = Array.from({ length: 10 }, (_, i) => `Act ${i + 1}`);
 
+interface PersistShape {
+  state: ManualTimerState;
+  accumulated: number;
+  since: number | null;
+  splits: ManualSplit[];
+}
+
 class ManualTimer {
   state = $state<ManualTimerState>('idle');
   splits = $state<ManualSplit[]>([]);
@@ -32,6 +36,33 @@ class ManualTimer {
   #accumulated = $state(0);
   /** Date.now() when the current running stretch began; null while stopped. */
   #since = $state<number | null>(null);
+  #loaded = false;
+
+  async load() {
+    if (this.#loaded) return;
+    this.#loaded = true;
+    try {
+      const raw = await persistGet(STATE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw) as PersistShape;
+      if (d.state !== 'running' && d.state !== 'paused') return;
+      const since = d.state === 'running' && typeof d.since === 'number' ? d.since : null;
+      this.state = since === null ? 'paused' : 'running';
+      this.#since = since;
+      this.#accumulated = typeof d.accumulated === 'number' ? d.accumulated : 0;
+      this.splits = Array.isArray(d.splits) ? d.splits : [];
+    } catch { /* ignore corrupt state */ }
+  }
+
+  #save() {
+    const data: PersistShape = {
+      state: this.state,
+      accumulated: this.#accumulated,
+      since: this.#since,
+      splits: this.splits,
+    };
+    void persistSet(STATE_KEY, JSON.stringify(data));
+  }
 
   elapsedAt(now: number): number {
     return this.#since === null ? this.#accumulated : this.#accumulated + (now - this.#since);
@@ -49,6 +80,7 @@ class ManualTimer {
     if (this.state === 'running') return;
     this.#since = Date.now();
     this.state = 'running';
+    this.#save();
   }
 
   pause() {
@@ -56,6 +88,7 @@ class ManualTimer {
     this.#accumulated = this.elapsed;
     this.#since = null;
     this.state = 'paused';
+    this.#save();
   }
 
   toggle() {
@@ -71,6 +104,7 @@ class ManualTimer {
     const label = DEFAULT_LABELS[this.splits.length] ?? `Split ${this.splits.length + 1}`;
     const entry = { label, elapsed, delta: elapsed - prev };
     this.splits = [...this.splits, entry];
+    this.#save();
     return entry;
   }
 
@@ -79,6 +113,7 @@ class ManualTimer {
     this.#accumulated = 0;
     this.#since = null;
     this.splits = [];
+    void persistRemove(STATE_KEY);
   }
 }
 

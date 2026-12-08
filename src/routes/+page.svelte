@@ -253,6 +253,7 @@
       await campaignTimer.load();
       await poe1CampaignTimer.load();
       await timerMode.load();
+      await manualTimer.load();
       campaignProgress.load();
       permanentRewards.load();
       loadCampaignAutoProgress();
@@ -610,79 +611,40 @@
    *  the manual stopwatch and the campaign auto-timer are separate runs, so
    *  driving the hidden one would be silently wrong. */
   function handleTimerCommand(action: 'start' | 'stop' | 'reset' | 'status' | 'split') {
-    if (timerMode.current === 'manual') {
-      handleManualTimerCommand(action);
-      return;
-    }
-    const timer = activeTimer();
-    const elapsedOf = () =>
-      timer.startMs === null
-        ? 0
-        : (timer.running ? Date.now() : (timer.stopMs ?? timer.startMs)) - timer.startMs;
-
+    const timer = timerMode.current === 'manual' ? manualTimer : activeTimer();
     switch (action) {
-      case 'start':
+      case 'start': {
         if (timer.running) { void speak(m.voice_tts_timer_already_running()); return; }
+        const resuming = timer.state === 'paused';
         timer.start();
-        void speak(m.voice_tts_timer_started());
+        void speak(resuming ? m.voice_tts_timer_resumed() : m.voice_tts_timer_started());
         return;
+      }
       case 'stop': {
         if (!timer.running) { void speak(m.voice_tts_timer_not_running()); return; }
-        const elapsed = elapsedOf();
-        timer.stop();
-        void speak(m.voice_tts_timer_stopped({ elapsed: spokenElapsed(elapsed) }));
+        const elapsed = timer.elapsed;
+        timer.pause();
+        void speak(m.voice_tts_timer_paused({ elapsed: spokenElapsed(elapsed) }));
         return;
       }
       case 'reset':
         timer.reset();
         void speak(m.voice_tts_timer_reset());
         return;
-      case 'split':
-        // Campaign splits come from the game log, not from the player.
-        void speak(m.voice_tts_timer_split_auto());
-        return;
-      default:
-        if (timer.startMs === null) { void speak(m.voice_tts_timer_not_started()); return; }
-        void speak(
-          timer.running
-            ? m.voice_tts_timer_running({ elapsed: spokenElapsed(elapsedOf()) })
-            : m.voice_tts_timer_stopped({ elapsed: spokenElapsed(elapsedOf()) })
-        );
-    }
-  }
-
-  function handleManualTimerCommand(action: 'start' | 'stop' | 'reset' | 'status' | 'split') {
-    switch (action) {
-      case 'start': {
-        if (manualTimer.running) { void speak(m.voice_tts_timer_already_running()); return; }
-        const resuming = manualTimer.state === 'paused';
-        manualTimer.start();
-        void speak(resuming ? m.voice_tts_timer_resumed() : m.voice_tts_timer_started());
-        return;
-      }
-      case 'stop': {
-        if (!manualTimer.running) { void speak(m.voice_tts_timer_not_running()); return; }
-        const elapsed = manualTimer.elapsed;
-        manualTimer.pause();
-        void speak(m.voice_tts_timer_paused({ elapsed: spokenElapsed(elapsed) }));
-        return;
-      }
-      case 'reset':
-        manualTimer.reset();
-        void speak(m.voice_tts_timer_reset());
-        return;
       case 'split': {
+        // Campaign splits come from the game log, not from the player.
+        if (timerMode.current !== 'manual') { void speak(m.voice_tts_timer_split_auto()); return; }
         const entry = manualTimer.split();
         if (!entry) { void speak(m.voice_tts_timer_not_running()); return; }
         void speak(m.voice_tts_timer_split({ label: entry.label, elapsed: spokenElapsed(entry.elapsed) }));
         return;
       }
       default:
-        if (manualTimer.state === 'idle') { void speak(m.voice_tts_timer_not_started()); return; }
+        if (timer.state === 'idle') { void speak(m.voice_tts_timer_not_started()); return; }
         void speak(
-          manualTimer.running
-            ? m.voice_tts_timer_running({ elapsed: spokenElapsed(manualTimer.elapsed) })
-            : m.voice_tts_timer_paused({ elapsed: spokenElapsed(manualTimer.elapsed) })
+          timer.running
+            ? m.voice_tts_timer_running({ elapsed: spokenElapsed(timer.elapsed) })
+            : m.voice_tts_timer_paused({ elapsed: spokenElapsed(timer.elapsed) })
         );
     }
   }

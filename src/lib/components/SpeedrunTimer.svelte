@@ -54,18 +54,20 @@
       : `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
   }
 
-  const campaignTotalMs = $derived.by(() => {
-    if (timer.startMs === null) return 0;
-    const end = timer.running ? nowMs : (timer.stopMs ?? timer.startMs);
-    return end - timer.startMs;
-  });
-
-  function segMs(seg: { start: number | null; end: number | null }): number | null {
-    if (seg.start === null) return null;
-    const end = seg.end ?? (timer.running ? nowMs : seg.start);
-    return end - seg.start;
-  }
+  const campaignTotalMs = $derived(timer.elapsedAt(nowMs));
 </script>
+
+{#snippet playPause(state: 'idle' | 'running' | 'paused', onclick: () => void)}
+  <button class="ctrl-btn ctrl-primary" class:is-pause={state === 'running'} {onclick}>
+    {#if state === 'running'}
+      <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
+      {m.timer_pause()}
+    {:else}
+      <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M4 2l10 6-10 6V2z"/></svg>
+      {state === 'paused' ? m.timer_resume() : m.timer_start()}
+    {/if}
+  </button>
+{/snippet}
 
 <div class="timer-root">
   <div class="panel-header timer-header">
@@ -83,18 +85,7 @@
     </div>
 
     <div class="controls">
-      <button class="ctrl-btn ctrl-primary" class:is-pause={manualTimer.running} onclick={() => manualTimer.toggle()}>
-        {#if manualTimer.state === 'running'}
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
-          {m.timer_pause()}
-        {:else if manualTimer.state === 'paused'}
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M4 2l10 6-10 6V2z"/></svg>
-          {m.timer_resume()}
-        {:else}
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M4 2l10 6-10 6V2z"/></svg>
-          {m.timer_start()}
-        {/if}
-      </button>
+      {@render playPause(manualTimer.state, () => manualTimer.toggle())}
       <button class="btn btn-ghost ctrl-btn ctrl-split" onclick={() => manualTimer.split()} disabled={!manualTimer.running}>{m.timer_split()}</button>
       <button class="btn btn-danger ctrl-btn" onclick={() => manualTimer.reset()} disabled={manualTimer.state === 'idle' && manualTimer.splits.length === 0} title={m.timer_reset_title()}>{m.action_reset()}</button>
     </div>
@@ -113,23 +104,21 @@
   {:else}
     <!-- ── Campaign (auto) ──────────────────────────────────── -->
     <div class="total-label">{m.timer_total()}</div>
-    <div class="display" class:running={timer.running}>
+    <div class="display" class:running={timer.state === 'running'} class:paused={timer.state === 'paused'}>
       <span class="time">{fmtClock(campaignTotalMs)}</span>
     </div>
 
     <div class="controls">
-      <button class="ctrl-btn ctrl-primary" class:is-pause={timer.running} onclick={() => timer.toggle()}>
-        {timer.running ? m.timer_stop() : m.timer_start()}
-      </button>
-      {#if timer.startMs !== null}
+      {@render playPause(timer.state, () => timer.toggle())}
+      {#if timer.state !== 'idle'}
         <button class="btn btn-danger ctrl-btn" onclick={() => timer.reset()} title={m.timer_reset_title()}>{m.action_reset()}</button>
       {/if}
     </div>
 
-    {#if timer.startMs !== null}
+    {#if timer.state !== 'idle'}
       <div class="splits">
         {#each timer.segments as seg, i (seg.key)}
-          {@const ms = segMs(seg)}
+          {@const ms = timer.segmentMsAt(seg, nowMs)}
           <div class="split-row" class:active={timer.running && timer.currentIndex === i}>
             <span class="split-label">{seg.label}</span>
             <span class="split-time">{ms === null ? '—' : fmtClock(ms)}</span>
