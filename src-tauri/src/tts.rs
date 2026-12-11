@@ -184,7 +184,7 @@ mod sapi {
     }
 
     fn spawn_worker() -> Result<Worker, String> {
-        let mut child = Command::new("powershell")
+        let mut child = Command::new(crate::powershell_exe())
             .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
