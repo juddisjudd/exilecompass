@@ -382,13 +382,30 @@ fn write_addons(app: &AppHandle, addons: &[AddonRecord]) -> Result<(), String> {
     })
 }
 
+/// Whether a URL from an override (env var or explicit registry path) may be
+/// used: HTTPS anywhere, or plain HTTP only to this machine for local
+/// development. Keeps an override from sending the site session token or
+/// fetching the add-on list over an unencrypted connection.
+pub(crate) fn override_url_allowed(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    match parsed.scheme() {
+        "https" => true,
+        "http" => matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")),
+        _ => false,
+    }
+}
+
 fn registry_url_candidates() -> Vec<String> {
     let mut out = Vec::new();
 
     if let Ok(explicit) = std::env::var("EXILECOMPASS_REGISTRY_URL") {
         let trimmed = explicit.trim();
-        if !trimmed.is_empty() {
+        if override_url_allowed(trimmed) {
             out.push(trimmed.to_string());
+        } else if !trimmed.is_empty() {
+            eprintln!("Ignoring EXILECOMPASS_REGISTRY_URL: must be https:// (or http:// to localhost)");
         }
     }
 
@@ -919,6 +936,9 @@ async fn addons_load_registry(path: Option<String>) -> Result<Vec<RegistryAddon>
 async fn resolve_registry_addons(path: Option<String>) -> Result<Vec<RegistryAddon>, String> {
     if let Some(p) = path {
         if is_url(&p) {
+            if !override_url_allowed(&p) {
+                return Err(format!("Registry URL must be https:// (or http:// to localhost): {p}"));
+            }
             let raw = fetch_registry_from_url(&p).await?;
             return parse_registry_addons(&raw);
         }
@@ -2323,6 +2343,18 @@ mod tests {
         let path = std::env::temp_dir().join(format!("exilecompass-test-{}-{name}.txt", std::process::id()));
         std::fs::write(&path, content).unwrap();
         path
+    }
+
+    #[test]
+    fn override_urls_must_be_https_or_loopback_http() {
+        assert!(override_url_allowed("https://staging.example.com"));
+        assert!(override_url_allowed("http://localhost:5173"));
+        assert!(override_url_allowed("http://127.0.0.1:3000/registry.json"));
+        assert!(override_url_allowed("http://[::1]:8080"));
+        assert!(!override_url_allowed("http://example.com"));
+        assert!(!override_url_allowed("http://localhost.example.com"));
+        assert!(!override_url_allowed("ftp://localhost"));
+        assert!(!override_url_allowed("not a url"));
     }
 
     #[test]
