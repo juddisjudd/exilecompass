@@ -287,7 +287,8 @@ Network activity is limited to:
   - Or add a local exclusion yourself. Run
     [`scripts/add-defender-exclusion.ps1`](scripts/add-defender-exclusion.ps1)
     from this repo (right-click → *Run with PowerShell as Administrator*) after
-    installing. It only excludes ExileCompass's own install folder and exe.
+    installing. It only excludes the ExileCompass executable file, not the
+    install folder.
     Review the script before running it, as with any admin-elevated script
     from the internet.
 
