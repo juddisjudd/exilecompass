@@ -1548,6 +1548,25 @@ fn unix_ms(time: std::time::SystemTime) -> Option<u64> {
     u64::try_from(since.as_millis()).ok()
 }
 
+/// Read a response body, giving up as soon as it passes `max` bytes. Checking
+/// the length only after `bytes()` would still pull a huge (or endless) body
+/// into memory first; this stops at the declared Content-Length or, without
+/// one, at the first chunk that crosses the limit.
+async fn read_body_capped(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>, String> {
+    const TOO_LARGE: &str = "Response too large";
+    if response.content_length().is_some_and(|n| n > max as u64) {
+        return Err(TOO_LARGE.to_string());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if body.len() + chunk.len() > max {
+            return Err(TOO_LARGE.to_string());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 /// Plain HTTPS GET for an add-on panel. Sandboxed panels have an opaque
 /// origin, so any API without CORS headers (poe.ninja, …) is unreachable from
 /// them; the Svelte bridge checks the add-on's `network.fetch:<host>`
@@ -1574,7 +1593,8 @@ async fn addons_fetch_text(url: String) -> Result<AddonFetchResponse, String> {
         .await
         .map_err(|e| format!("Network error: {e}"))?;
     let status = response.status().as_u16();
-    let body = response.text().await.map_err(|e| e.to_string())?;
+    let bytes = read_body_capped(response, ADDON_TEXT_MAX_BYTES).await?;
+    let body = String::from_utf8_lossy(&bytes).into_owned();
     Ok(AddonFetchResponse { status, body, fetched_at: None })
 }
 
@@ -1672,13 +1692,7 @@ async fn addons_request(
                 .map(|v| (name.as_str().to_string(), v.to_string()))
         })
         .collect();
-    if response.content_length().is_some_and(|n| n > ADDON_REQUEST_MAX_RESPONSE as u64) {
-        return Err("Response too large".to_string());
-    }
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > ADDON_REQUEST_MAX_RESPONSE {
-        return Err("Response too large".to_string());
-    }
+    let bytes = read_body_capped(response, ADDON_REQUEST_MAX_RESPONSE).await?;
     Ok(AddonRequestResponse {
         status,
         headers,
@@ -1793,10 +1807,9 @@ async fn addons_fetch_image(app: AppHandle, url: String) -> Result<String, Strin
         .into_iter()
         .find(|(m, _)| *m == mime)
         .ok_or_else(|| format!("Not an image ({mime})"))?;
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > ADDON_IMAGE_MAX_BYTES {
-        return Err("Image too large".to_string());
-    }
+    let bytes = read_body_capped(response, ADDON_IMAGE_MAX_BYTES)
+        .await
+        .map_err(|e| if e == "Response too large" { "Image too large".to_string() } else { e })?;
     let _ = std::fs::write(dir.join(format!("{key}.{ext}")), &bytes);
     Ok(format!("data:{mime};base64,{}", base64_encode(&bytes)))
 }
@@ -1867,10 +1880,7 @@ async fn addons_fetch_cached(
         }
     };
     let status = response.status().as_u16();
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > ADDON_TEXT_MAX_BYTES {
-        return Err("Response too large".to_string());
-    }
+    let bytes = read_body_capped(response, ADDON_TEXT_MAX_BYTES).await?;
     let body = String::from_utf8_lossy(&bytes).into_owned();
     if status == 200 {
         let _ = std::fs::write(&path, &body);
