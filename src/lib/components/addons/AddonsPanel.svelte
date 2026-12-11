@@ -66,12 +66,31 @@
   // Sandboxed bootstrap document. `allow-scripts` WITHOUT `allow-same-origin`
   // gives the iframe an opaque origin: no access to the parent DOM, app
   // localStorage, or Tauri APIs. It imports the addon bundle from a blob and
-  // talks to the host only over postMessage. (App CSP is null, so blob module
-  // imports and this inline script are permitted.)
+  // talks to the host only over postMessage.
+  //
+  // The sandbox alone does not cut the network: an opaque-origin document can
+  // still fetch(), sendBeacon(), open WebSockets and load remote images, which
+  // would let a panel send whatever the host hands it (builds, stashes) to any
+  // server and make the `network.*` permissions meaningless. The CSP below
+  // closes every direct channel, so the host bridge — which checks those
+  // permissions — is the only way out. Images and fonts are limited to
+  // data:/blob: URLs, which is what `host.net.fetchImage` returns.
+  const PANEL_CSP = [
+    "default-src 'none'",
+    "script-src 'unsafe-inline' blob:",
+    "style-src 'unsafe-inline'",
+    'img-src data: blob:',
+    'font-src data: blob:',
+    'media-src data: blob:',
+    "connect-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
   // As a top-level tab the view's own padding already insets the frame, so the
   // document keeps only a hairline of its own — at the default window size the
   // panel is ~490px wide and every 10px counts.
   const bootstrap = (padding: number) => `<!doctype html><html><head><meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="${PANEL_CSP}" />
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; }

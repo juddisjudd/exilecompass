@@ -185,9 +185,11 @@ export interface AddonHost {
     remove?(key: string): Promise<void>;
   };
   /**
-   * HTTPS GET performed by the host (the sandboxed iframe has an opaque
-   * origin, so APIs without CORS headers are unreachable from it). The URL
-   * hostname must be covered by a \`network.fetch:<host>\` permission.
+   * HTTPS GET performed by the host. This is the only network path a panel
+   * has: the panel document's Content-Security-Policy blocks direct
+   * fetch/XHR, sendBeacon, WebSockets and remote <img>/font/media URLs, so
+   * every request goes through a permission check. The URL hostname must be
+   * covered by a \`network.fetch:<host>\` permission.
    * Absent on ExileCompass versions before 1.4.0.
    */
   net?: {
