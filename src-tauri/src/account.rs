@@ -22,9 +22,20 @@ const CLIENT_ID: &str = "exilecompass-app";
 const KEYCHAIN_SERVICE: &str = "exilecompass-account";
 const KEYCHAIN_ACCOUNT: &str = "site-session";
 
+const DEFAULT_SITE: &str = "https://exilecompass.com";
+
+/// The site base URL. The `EXILECOMPASS_SITE_URL` override is for testing
+/// against another deployment; it must be HTTPS (or HTTP to localhost),
+/// because every account call sends the session token to it.
 fn site_base() -> String {
-    std::env::var("EXILECOMPASS_SITE_URL")
-        .unwrap_or_else(|_| "https://exilecompass.com".to_string())
+    match std::env::var("EXILECOMPASS_SITE_URL") {
+        Ok(url) if crate::override_url_allowed(url.trim()) => url.trim().trim_end_matches('/').to_string(),
+        Ok(url) if !url.trim().is_empty() => {
+            eprintln!("Ignoring EXILECOMPASS_SITE_URL: must be https:// (or http:// to localhost)");
+            DEFAULT_SITE.to_string()
+        }
+        _ => DEFAULT_SITE.to_string(),
+    }
 }
 
 fn http_client() -> Result<reqwest::Client, String> {
