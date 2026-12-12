@@ -239,42 +239,6 @@ async fn poe_token_raw(
     response.json().await.map_err(|e| e.to_string())
 }
 
-#[derive(Serialize)]
-pub struct PoeTokenInfo {
-    pub linked: bool,
-    pub expired: bool,
-    pub access_token: Option<String>,
-    pub expires_at: Option<String>,
-    pub uuid: Option<String>,
-    pub name: Option<String>,
-}
-
-/// The user's PoE access token for direct api.pathofexile.com calls. Features
-/// consuming this must send GGG's required User-Agent and honor the
-/// X-Rate-Limit headers.
-#[tauri::command]
-pub async fn account_poe_token() -> Result<PoeTokenInfo, String> {
-    let Some(token) = load_session_token()? else {
-        return Err("Not signed in to ExileCompass".to_string());
-    };
-    let client = http_client()?;
-    let body = poe_token_raw(&client, &token).await?;
-    Ok(PoeTokenInfo {
-        linked: body.get("linked").and_then(|v| v.as_bool()).unwrap_or(false),
-        expired: body.get("expired").and_then(|v| v.as_bool()).unwrap_or(false),
-        access_token: body
-            .get("accessToken")
-            .and_then(|v| v.as_str())
-            .map(str::to_string),
-        expires_at: body
-            .get("expiresAt")
-            .and_then(|v| v.as_str())
-            .map(str::to_string),
-        uuid: body.get("uuid").and_then(|v| v.as_str()).map(str::to_string),
-        name: body.get("name").and_then(|v| v.as_str()).map(str::to_string),
-    })
-}
-
 // ── PoE API bridge for add-ons ───────────────────────────────────────────────
 //
 // Add-on panels never see the token: the bridge in AddonsPanel.svelte gates
