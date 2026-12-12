@@ -1062,13 +1062,23 @@ fn client_log_in(dir: &std::path::Path) -> Option<String> {
     candidate.exists().then(|| candidate.to_string_lossy().into_owned())
 }
 
+/// Full path to Windows PowerShell. Spawning plain `powershell` makes Windows
+/// search the application's own directory before System32, so a
+/// `powershell.exe` dropped next to the (user-writable) install would run in
+/// its place.
+#[cfg(target_os = "windows")]
+pub(crate) fn powershell_exe() -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    std::path::PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+}
+
 /// Runs a PowerShell command hidden (`-WindowStyle Hidden` + CREATE_NO_WINDOW,
 /// so no console flash) and returns its trimmed stdout, or None.
 #[cfg(target_os = "windows")]
 fn run_powershell_hidden(script: &str) -> Option<String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let output = std::process::Command::new("powershell")
+    let output = std::process::Command::new(powershell_exe())
         .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
