@@ -187,6 +187,21 @@ package updates through your AUR helper instead.
 > run and all the standalone tools work, but automatic detection of the game
 > window is currently Windows-only.
 
+### Verifying a download
+
+Every release file is built on GitHub Actions and carries a signed build
+provenance attestation. To confirm that a file you downloaded was built by this
+repository's release workflow, and from which commit, install the
+[GitHub CLI](https://cli.github.com/) and run:
+
+```sh
+gh attestation verify ExileCompass_<version>_x64-setup.exe -R juddisjudd/exilecompass
+```
+
+This proves where the file came from: that it is the unmodified output of the
+public source at that commit. It does not, by itself, vouch for what the code
+does. Releases from before this was added have no attestation.
+
 ---
 
 ## Getting started

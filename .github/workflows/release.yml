@@ -8,6 +8,9 @@ name: Release
 # never fires the `push` trigger below.
 # The workflow then builds the installers on Windows + Linux, signs the updater
 # artifacts, creates the release, and uploads latest.json for the in-app updater.
+# Every built file also gets a signed build provenance attestation, so anyone
+# can confirm a download was built by this workflow from a given commit:
+#   gh attestation verify <file> -R juddisjudd/exilecompass
 #
 # Produces:
 #   ExileCompass_<version>_x64-setup.exe    (Windows, NSIS)
@@ -52,8 +55,14 @@ jobs:
     # workflow token permission is read-only, so request it here explicitly
     # (the top-level block above should suffice, but the v1.3.0 run was
     # denied with "Resource not accessible by integration").
+    #
+    # id-token, attestations and artifact-metadata let actions/attest sign the
+    # build provenance with a short-lived Sigstore certificate and store it.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
 
     steps:
       - name: Checkout
@@ -134,6 +143,7 @@ jobs:
           test -d "$SHERPA_ONNX_LIB_DIR"
 
       - name: Build and release
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -148,6 +158,14 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+      # Provenance for every file tauri-action built and uploaded (installers,
+      # AppImage, .deb and their updater signatures). Verify with
+      # `gh attestation verify <file> -R juddisjudd/exilecompass`.
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ join(fromJSON(steps.tauri.outputs.artifactPaths), ',') }}
 
   # After the release (and its .deb asset) is published, bump the AUR -bin
   # package to the new version: pkgver + checksums + .SRCINFO, then push.
