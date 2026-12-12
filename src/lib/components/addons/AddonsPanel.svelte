@@ -1,10 +1,10 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { openUrl } from '@tauri-apps/plugin-opener';
-  import { persistGet, persistRemove, persistSet } from '#lib/persist.js';
+  import { addonStorageGet, addonStorageRemove, addonStorageSet } from '#lib/plugins/addonStorage.js';
   import { loadStoredBuild, BUILD_CHANGED_EVENT } from '#lib/pob.js';
   import { gameMode } from '#lib/gameMode.svelte.js';
-  import type { InstalledAddon } from '#lib/plugins/host.svelte.js';
+  import { addonsHost, type InstalledAddon } from '#lib/plugins/host.svelte.js';
 
   interface AddonRequestResponse {
     status: number;
@@ -30,10 +30,8 @@
   let frameReady = false;
   let inited = false;
 
-  // Namespaced, per-addon storage key so add-ons can't read each other's data.
-  function storageKey(id: string, key: string): string {
-    return `EXILECOMPASS_ADDON_${id}__${key}`;
-  }
+  // Per-add-on storage lives under keys only that add-on can produce (see addonStorage.ts).
+  const installedIds = () => addonsHost.installed.map((a) => a.id);
 
   function httpsHost(url: string): string | null {
     try {
@@ -225,16 +223,16 @@
         if (d.method === 'storage.get') {
           if (!cur.permissions.includes('storage.read'))
             return reply(undefined, 'permission denied: storage.read');
-          reply((await persistGet(storageKey(cur.id, key))) ?? null);
+          reply(await addonStorageGet(cur.id, key, installedIds()));
         } else if (d.method === 'storage.set') {
           if (!cur.permissions.includes('storage.write'))
             return reply(undefined, 'permission denied: storage.write');
-          await persistSet(storageKey(cur.id, key), String(d.params?.value ?? ''));
+          await addonStorageSet(cur.id, key, String(d.params?.value ?? ''), installedIds());
           reply(null);
         } else if (d.method === 'storage.remove') {
           if (!cur.permissions.includes('storage.write'))
             return reply(undefined, 'permission denied: storage.write');
-          await persistRemove(storageKey(cur.id, key));
+          await addonStorageRemove(cur.id, key, installedIds());
           reply(null);
         } else if (d.method === 'builds.getActive') {
           if (!cur.permissions.includes('builds.read'))
