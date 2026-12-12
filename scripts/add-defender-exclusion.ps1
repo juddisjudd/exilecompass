@@ -1,7 +1,6 @@
 #Requires -RunAsAdministrator
 <#
-  Adds ExileCompass's install folder and executable to the Windows Defender
-  exclusion list.
+  Adds ExileCompass's executable to the Windows Defender exclusion list.
 
   Why this exists: ExileCompass's Windows build isn't code-signed (see
   README/FAQ for why), and unsigned auto-updating apps that read window
@@ -10,9 +9,10 @@
   This is a false positive, but Defender has no way to know that until the
   binary earns reputation or Microsoft reviews a submitted sample.
 
-  This script only touches Defender's *exclusion list* for ExileCompass's
-  own install folder/exe — it does not disable Defender, change any other
-  setting, or touch anything outside that folder.
+  This script only touches Defender's *exclusion list*, and only for the
+  ExileCompass executable file itself. It does not exclude the install
+  folder, does not disable Defender, and changes no other setting. If an
+  older version of this script excluded the whole folder, it removes that.
 
   Usage: right-click this file -> "Run with PowerShell as Administrator".
   Safe to re-run.
@@ -61,13 +61,29 @@ if (-not (Test-Path $installDir)) {
 }
 
 $exePath = Join-Path $installDir 'exilecompass.exe'
-
-Write-Host "Adding Defender exclusions for:`n  $installDir" -ForegroundColor Cyan
-Add-MpPreference -ExclusionPath $installDir
-
-if (Test-Path $exePath) {
-    Add-MpPreference -ExclusionProcess $exePath
-    Write-Host "  $exePath" -ForegroundColor Cyan
+if (-not (Test-Path $exePath)) {
+    Write-Error "exilecompass.exe not found in: $installDir"
+    exit 1
 }
+
+# Earlier versions of this script excluded the whole install folder and added
+# a process exclusion. Both were broader than needed: the folder is writable
+# by any program running as you (so anything dropped there went unscanned),
+# and a process exclusion stops Defender scanning every file ExileCompass
+# opens, including downloads. Remove them if they are present.
+$prefs = Get-MpPreference
+if ($prefs.ExclusionPath -contains $installDir) {
+    Remove-MpPreference -ExclusionPath $installDir
+    Write-Host "Removed the old folder exclusion:`n  $installDir" -ForegroundColor Yellow
+}
+if ($prefs.ExclusionProcess -contains $exePath) {
+    Remove-MpPreference -ExclusionProcess $exePath
+    Write-Host "Removed the old process exclusion:`n  $exePath" -ForegroundColor Yellow
+}
+
+# Exclude only the executable file itself. Updates replace it at the same
+# path, so the exclusion keeps applying to new versions.
+Write-Host "Adding a Defender exclusion for:`n  $exePath" -ForegroundColor Cyan
+Add-MpPreference -ExclusionPath $exePath
 
 Write-Host "`nDone. Restart ExileCompass if it's currently running." -ForegroundColor Green
