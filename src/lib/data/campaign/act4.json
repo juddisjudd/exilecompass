@@ -4,8 +4,7 @@
   "enabled": true,
   "tips": [
     { "text": "Weapon Fragments and Matiki's cage are randomized each league — Kingsmarch's dialogue tells you which islands." },
-    { "text": "Pre-organize your stash on Standard before a league starts to save time in the first town." },
-    { "text": "Aim for roughly 5 hours to clear the whole campaign." }
+    { "text": "Pre-organize your stash on Standard before a league starts to save time in the first town." }
   ],
   "zones": [
     {
@@ -18,13 +17,12 @@
           "id": "kng_3",
           "text": "Talk to Farrow, accept his quest",
           "optional": true,
-          "league": true,
-          "notes": ["Unlocks the 13 Ancient Runes (weapon-type-specific), crafted at Remnant encounters", "Farrow does nothing further here for now — his quest only completes later, at the Plunder's Point Deserted Post"]
+          "notes": ["Farrow does nothing further here for now: his quest completes at the Plunder's Point Deserted Post"]
         },
         {
           "id": "kng_4",
           "text": "Talk to Makoru on the ship, choose a destination",
-          "notes": ["Rog doesn't handle the boat charter this league — Makoru does", "Weapon Fragments and Matiki are randomized across the four islands each league — Kingsmarch dialogue tells you which"]
+          "notes": ["Makoru handles the boat charter, not Rog", "Weapon Fragments and Matiki are randomized across the four islands each league — Kingsmarch dialogue tells you which"]
         }
       ]
     },
@@ -48,8 +46,8 @@
           "id": "wkp_5",
           "text": "Hand the Shark Fin to Kaimana to complete Tribal Medicine",
           "optional": true,
-          "notes": ["Kaimana is at Ngakanu early, or on the docks after Tavakai if the islands are already corrupted"],
-          "reward": "Uncut Gem Lvl 11 (choice) + permanent Tukuama blessing"
+          "notes": ["Kaimana is at Ngakanu early, or on the docks after Tavakai if the islands are already corrupted", "Pick one Lesson: 30% increased Armour, Evasion and Energy Shield, or Elemental Armour, Deflection and faster Energy Shield Recharge"],
+          "reward": "Permanent defence Lesson (choice)"
         },
         {
           "id": "wkp_3",
@@ -67,7 +65,8 @@
         {
           "id": "sng_1",
           "text": "Beckoning Clam → Humming Pearl (give to Rog)",
-          "optional": true
+          "optional": true,
+          "reward": "Pearlescent Amulet"
         },
         { "id": "sng_2", "text": "Kill Diamora, Song of Death (may drop a Fragment)" },
         { "id": "sng_3", "text": "Talk to The Hooded One, TP to town" }
@@ -149,9 +148,10 @@
         },
         {
           "id": "ilk_4",
-          "text": "Primal Arena → kill the Blind Beast",
+          "text": "Primal Arena → kill the Blind Beast, drink the Sulphite Potion",
           "optional": true,
-          "reward": "Greater Blank Rune"
+          "notes": ["Also gives a Level 12 Uncut Skill Gem"],
+          "reward": "Permanent 10% Lightning Resistance"
         },
         { "id": "ilk_5", "text": "Enter Volcanic Warrens" }
       ]
@@ -247,7 +247,7 @@
       "name": "Journey's End",
       "objectives": [
         { "id": "jny_1", "text": "Talk to Tujen" },
-        { "id": "jny_2", "text": "Kill Captain Harlin, loot the Verisium" },
+        { "id": "jny_2", "text": "Kill Captain Hartlin, loot the Verisium" },
         { "id": "jny_3", "text": "TP to start, talk to Freya Hartlin" },
         { "id": "jny_4", "text": "Town → Dannig → Verisium Spikes, then return and talk to Freya" },
         {
@@ -266,16 +266,14 @@
           "id": "pln_1",
           "text": "Give all 4 Torn Map Pieces to Makoru, sail to Dannig, start the Expedition",
           "optional": true,
-          "league": true,
           "notes": ["Only unlocks once all 4 Torn Maps are turned in — from Whakapanu, Shrike, Isle of Kin, and Kedge Bay"]
         },
         {
           "id": "pln_2",
           "text": "Reach the Deserted Post, summon Farrow",
           "optional": true,
-          "league": true,
-          "notes": ["The most-skipped leg of the Runeseeker chain — skip it and you forgo Ancient Runes entirely"],
-          "reward": "Unlocks 13 Ancient Runes (Runesmithing of Knowledge)"
+          "notes": ["The most-skipped leg of the Runeseeker chain: skip it and you never unlock the Verisium Anvil"],
+          "reward": "Verisium Anvil (Runeforging) + 300 Verisium"
         }
       ]
     },
@@ -288,7 +286,7 @@
           "id": "ars_2",
           "text": "Evening / Morning Bells",
           "optional": true,
-          "reward": "3 Regal each"
+          "reward": "3 Exalted or 3 Regal Orbs"
         },
         {
           "id": "ars_3",
@@ -315,7 +313,7 @@
         { "id": "nga_1", "text": "Enter Heart of the Tribe" },
         { "id": "nga_6", "text": "Meeting House has chests to loot", "optional": true },
         { "id": "nga_2", "text": "Kill Tavakai (Final Act 4 Boss), talk to him" },
-        { "id": "nga_3", "text": "Return, talk to The Hooded One — unlocks the Interludes" }
+        { "id": "nga_3", "text": "Return, talk to The Hooded One, sail from Kingsmarch to Oriath Harbour" }
       ]
     }
   ]

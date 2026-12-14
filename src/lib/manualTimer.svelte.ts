@@ -17,7 +17,7 @@ export interface ManualSplit {
   delta: number;
 }
 
-// PoE1 has 10 acts, PoE2 4 (+ interludes) — sized to the longer campaign;
+// PoE1 has 10 acts, PoE2 6 — sized to the longer campaign;
 // falls back to "Split N" once labels run out.
 const DEFAULT_LABELS = Array.from({ length: 10 }, (_, i) => `Act ${i + 1}`);
 

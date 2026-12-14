@@ -59,8 +59,10 @@ const AREA_PASSIVE_MAP: Record<string, string> = {
   'Aggorat':              'sp_heart',
   "Journey's End":        'sp_tujen',
   'Trial of the Ancestors': 'sp_hinekora',
-  'Wolvenhold':           'sp_int1_oswin',
-  'Khari Crossing':       'sp_int2_quest',
+  'The Hideaway':         'sp_thrax',
+  'Den of Pleasure':      'sp_armando',
+  "Oriana's Dream":       'sp_oriana',
+  'The Ziggurat Refuge':  'sp_doryani',
 };
 
 // Ordered list for sequential fallback when area is unknown
@@ -69,11 +71,11 @@ const PASSIVE_ORDER = [
   'sp_kabala',   'sp_shambrin',
   'sp_silverfist','sp_heart',
   'sp_tujen', 'sp_hinekora',
-  'sp_int1_oswin','sp_int2_quest',
-  'sp_int3_yeti', 'sp_int3_hooded',
+  'sp_thrax', 'sp_armando',
+  'sp_oriana', 'sp_doryani',
 ];
 
-const SPIRIT_ORDER = ['spirit_mists', 'spirit_ignagduk', 'spirit_lythara'];
+const SPIRIT_ORDER = ['spirit_mists', 'spirit_ignagduk', 'spirit_gemcrust'];
 
 function parseLogDate(line: string): Date | null {
   const m = line.match(/^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
@@ -209,7 +211,8 @@ export function extractNewRewardIds(
       const amt = parseInt(res[1], 10);
       const el = res[2].toLowerCase();
       if (amt >= 10) {
-        mark(el === 'cold' ? 'res_cold' : el === 'fire' ? 'res_fire' : 'res_lightning');
+        if (el === 'lightning') markFirst(['res_lightning', 'res_sulphite']);
+        else mark(el === 'cold' ? 'res_cold' : 'res_fire');
       } else {
         // Trial of the Sekhemas: each trial offers an attribute OR a resistance.
         mark(el === 'cold' ? 'choice_trial_tasalio'
@@ -218,14 +221,11 @@ export function extractNewRewardIds(
       }
       continue;
     }
-    // Seven Pillars "Tabana" grants all elemental resistances at once.
-    if (/to all\s+Elemental\s+Resistances/i.test(line)) { mark('choice_seven_pillars'); continue; }
-
     // ── Spirit ───────────────────────────────────────────────────
     const spirit = line.match(/\+(\d+)\s+to\s+\[Spirit\|Spirit\]/i);
     if (spirit) {
       const amt = parseInt(spirit[1], 10);
-      if (amt >= 40) mark('spirit_lythara');
+      if (amt >= 40) mark('spirit_gemcrust');
       else markFirst(SPIRIT_ORDER);
       continue;
     }
@@ -233,8 +233,8 @@ export function extractNewRewardIds(
     // ── Max Life / Max Mana ──────────────────────────────────────
     if (/maximum Life/i.test(line)) {
       if (/\+20\s+to\s+maximum Life/i.test(line)) mark('life_candlemass');
-      else if (/%.*maximum Life/i.test(line)) mark('life_molten');
-      else markFirst(['life_candlemass', 'life_molten']);
+      else if (/%.*maximum Life/i.test(line)) mark('life_vial');
+      else markFirst(['life_candlemass', 'life_vial']);
       continue;
     }
     if (/%.*maximum Mana/i.test(line)) { mark('mana_silent'); continue; }
@@ -254,14 +254,13 @@ export function extractNewRewardIds(
     // ── Trial attribute choices (+5 Str/Dex/Int) ─────────────────
     // Real tokens look like "+5 to [Strength|Strength]" (also handle plain text
     // and a possible "[Attributes|Strength]" form).
-    if (/\+5\s+to\s+all\s+Attributes/i.test(line)) { mark('choice_seven_pillars'); continue; }
     if (/\+5\s+to\s+\[?(?:Attributes\|)?Strength\b/i.test(line))     { mark('choice_trial_ngamahu'); continue; }
     if (/\+5\s+to\s+\[?(?:Attributes\|)?Dexterity\b/i.test(line))    { mark('choice_trial_tawhoa');  continue; }
     if (/\+5\s+to\s+\[?(?:Attributes\|)?Intelligence\b/i.test(line)) { mark('choice_trial_tasalio'); continue; }
 
-    // ── Seven Pillars (other distinctive options) ────────────────
-    if (/Global Defences|Presence Area|Cooldown Recovery|increased Experience/i.test(line)) {
-      mark('choice_seven_pillars');
+    // ── Kaimana's Lesson (Shark Fin, Act 4) ──────────────────────
+    if (/Evasion.*Energy\s*Shield|Deflection|Energy\s*Shield\s*Recharge/i.test(line)) {
+      mark('choice_kaimana');
       continue;
     }
 

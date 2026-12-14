@@ -1,13 +1,116 @@
 {
   "number": 6,
   "name": "ACT 6",
-  "enabled": false,
+  "enabled": true,
+  "tips": [
+    { "text": "The Corrupted Expanse is the hub: Asala's, Doryani's and Tavakai's dreams open from it in any order. Oriana's Dream opens after all three." },
+    { "text": "Cap all three elemental resistances before the Nexus of Nightmare. The Beast's second form cycles fire, cold and lightning." }
+  ],
   "zones": [
     {
-      "id": "act6_placeholder",
-      "name": "Coming Soon",
+      "id": "act6_remains",
+      "name": "All That Remains (Town)",
       "objectives": [
-        { "id": "ph6_1", "text": "Content not released yet" }
+        { "id": "atr_1", "text": "Speak to The Hooded One, enter the Corrupted Expanse" }
+      ]
+    },
+    {
+      "id": "act6_expanse",
+      "name": "Corrupted Expanse",
+      "objectives": [
+        { "id": "cex_1", "text": "Explore, speak to The Hooded One to open the three dreams" }
+      ]
+    },
+    {
+      "id": "act6_asala",
+      "name": "Asala's Dream",
+      "objectives": [
+        { "id": "asd_1", "text": "Speak to The Hooded One, find a way to free Asala" },
+        {
+          "id": "asd_2",
+          "text": "Defeat Asala, the Divine Sekhema",
+          "notes": ["Almost all cold damage", "Never stand between her ice walls: their detonation is her biggest hit"]
+        },
+        { "id": "asd_3", "text": "Open the cocoon, speak to Asala" }
+      ]
+    },
+    {
+      "id": "act6_doryani",
+      "name": "Doryani's Dream",
+      "objectives": [
+        { "id": "dyd_1", "text": "Speak to The Hooded One, find a way to free Doryani" },
+        {
+          "id": "dyd_2",
+          "text": "Defeat Doryani, the Prodigium",
+          "notes": ["Lightning first, then fire", "Keep away from the crystals and the laser pillars"]
+        },
+        { "id": "dyd_3", "text": "Open the cocoon, speak to Doryani" }
+      ]
+    },
+    {
+      "id": "act6_tavakai",
+      "name": "Tavakai's Dream",
+      "objectives": [
+        { "id": "tvd_1", "text": "Speak to The Hooded One, find a way to free Tavakai" },
+        {
+          "id": "tvd_2",
+          "text": "Defeat Tavakai, the Ngakuramakoi",
+          "notes": ["Physical slams: stay off the jade ground they leave"]
+        },
+        { "id": "tvd_3", "text": "Open the cocoon, speak to Tavakai" }
+      ]
+    },
+    {
+      "id": "act6_expanse_return",
+      "name": "Corrupted Expanse (Return)",
+      "objectives": [
+        { "id": "cxr_1", "text": "Return to The Hooded One, enter Oriana's Dream" }
+      ]
+    },
+    {
+      "id": "act6_oriana",
+      "name": "Oriana's Dream",
+      "objectives": [
+        { "id": "ord_1", "text": "Find Oriana, listen to her" },
+        {
+          "id": "ord_2",
+          "text": "Defeat Oriana, the Fractured in the Church of the Fractured",
+          "notes": ["Watch the portals: her sword fan and double slam can come out of them", "World Splitter can't be blocked or parried"],
+          "reward": "2 Skill Points"
+        }
+      ]
+    },
+    {
+      "id": "act6_domain",
+      "name": "Domain of the Beast",
+      "objectives": [
+        { "id": "dmb_1", "text": "Take the Essences from the crystals", "optional": true },
+        { "id": "dmb_2", "text": "Find the entrance to the Nexus of Nightmare" }
+      ]
+    },
+    {
+      "id": "act6_nexus",
+      "name": "Nexus of Nightmare",
+      "objectives": [
+        {
+          "id": "nxn_1",
+          "text": "Defeat the Beast (Final Campaign Boss)",
+          "notes": ["Three forms and a long fight: arrive with full flasks", "Its biggest hits are physical; form 3 punishes standing still"]
+        },
+        { "id": "nxn_2", "text": "Open the Strongboxes", "optional": true },
+        { "id": "nxn_3", "text": "Speak to Doryani, travel to The Ziggurat Refuge" }
+      ]
+    },
+    {
+      "id": "act6_refuge",
+      "name": "The Ziggurat Refuge",
+      "objectives": [
+        {
+          "id": "zgr_1",
+          "text": "Speak to Doryani",
+          "notes": ["The endgame starts here: the Atlas opens from this town"],
+          "reward": "2 Skill Points"
+        }
       ]
     }
   ]

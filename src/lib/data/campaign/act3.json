@@ -44,7 +44,7 @@
         {
           "id": "zg1_4",
           "text": "Enter Jungle Ruins (top exit)",
-          "notes": ["Farrow doesn't have a quest here this league — he's waiting at the start of the Jungle Ruins instead"]
+          "notes": ["Farrow waits at the start of the Jungle Ruins, not in town"]
         }
       ]
     },
@@ -56,20 +56,17 @@
           "id": "jng_5",
           "text": "Talk to Farrow at the start",
           "optional": true,
-          "league": true,
           "notes": ["Starts the Runeseeker chain — collect all 3 Runestones (Jungle Ruins, Venom Crypts, Azak Bog), then clear the Mystic Refuge off Infested Barrens to unlock Unique Verisium Runeforging"]
         },
         {
           "id": "jng_7",
           "text": "Find the Runestone (1 of 3), summon Farrow",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "jng_6",
           "text": "Clear the Vaal Beacon pack (1 of 6)",
           "optional": true,
-          "league": true,
           "notes": ["A red-stone ring empowers the pack around it — that dense corrupted pack is the warning. Clearing it lights a crystal toward the six needed to open the Vaal Ruins."]
         },
         {
@@ -100,8 +97,7 @@
         {
           "id": "vnm_3",
           "text": "Clear the Vaal Beacon pack (2 of 6)",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "vnm_1",
@@ -112,8 +108,7 @@
         {
           "id": "vnm_4",
           "text": "Find the Runestone (2 of 3), summon Farrow",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         { "id": "vnm_2", "text": "Find the corpse, loot the Orok Poison, head to the safe zone (A Reprieve), then TP to town" }
       ]
@@ -138,8 +133,7 @@
         {
           "id": "inf1_5",
           "text": "Clear the Vaal Beacon pack (3 of 6)",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         { "id": "inf1_1", "text": "Find and talk to Alva, take the waypoint near her" },
         {
@@ -158,8 +152,7 @@
         {
           "id": "chm_6",
           "text": "Clear the Vaal Beacon pack (4 of 6)",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "chm_1",
@@ -235,7 +228,6 @@
           "id": "snc_5",
           "text": "Clear the Vaal Beacon pack (5 of 6)",
           "optional": true,
-          "league": true,
           "notes": ["Paquate's Mechanism (a corruption altar, Vaal-orb-style item corruption) also sits in the Sanctum — use it while you clear"]
         },
         { "id": "snc_3", "text": "Back to start → click the Large Soul Core → kill Zicoatl, Warden of the Core → loot the core" },
@@ -262,15 +254,14 @@
         },
         {
           "id": "mtl_1",
-          "text": "Walk over the pressure pads (auto-activate on contact), proceed to the end",
-          "notes": ["Levers became walk-over pads and the final canal is pre-drained — just walk straight through"]
+          "text": "Walk over every pressure pad, pull the Canal Lever at the end",
+          "notes": ["The pads activate on contact"]
         },
         {
           "id": "mtl_5",
           "text": "Clear the final Vaal Beacon pack (6 of 6)",
           "optional": true,
-          "league": true,
-          "notes": ["Completes the set and opens the portal to the Vaal Ruins — enter promptly, since the entrance can disappear and stall the quest. The storyline continues in the Interludes."]
+          "notes": ["Completes the set and opens the portal to the Vaal Ruins — enter promptly, since the entrance can disappear and stall the quest."]
         },
         {
           "id": "mtl_2",
@@ -296,7 +287,6 @@
           "id": "azk_5",
           "text": "Talk to Farrow at the start",
           "optional": true,
-          "league": true,
           "notes": ["Farrow holds this act's Runestone here, not Servi"]
         },
         {
@@ -314,8 +304,7 @@
         {
           "id": "azk_6",
           "text": "Activate the Runestone (3 of 3)",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         { "id": "azk_4", "text": "Return Ignagduk's Ghastly Spear to Servi in town, then TP back to town", "reward": "Charm (choice of 3)" }
       ]
@@ -327,14 +316,12 @@
         {
           "id": "myr_1",
           "text": "With all 3 Runestones found, return to Infested Barrens and enter the Mystic Refuge (the locked jungle vault)",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "myr_2",
           "text": "Clear the Mystic Refuge, talk to Farrow",
           "optional": true,
-          "league": true,
           "reward": "Unlocks Unique Verisium Runeforging"
         }
       ]

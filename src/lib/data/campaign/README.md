@@ -7,18 +7,20 @@ Each act lives in its own JSON file (`act1.json` through `act6.json`). To fix a 
 ## File structure
 
 ```
-act1.json         Acts 1–4 are fully populated
+act1.json         Acts 1–6, the 1.0 campaign
 act2.json
 act3.json
 act4.json
-interlude1.json   5.1 Ogham, The Refuge      ┐ Temporary — replaced by
-interlude2.json   5.2 Khari Bazaar           ┤ Acts 5 & 6 at 1.0 release.
-interlude3.json   5.3 Mount Kriar, The Glade ┘ Set enabled: false to hide.
-act5.json         Placeholder — fill in when content releases
-act6.json         Placeholder — fill in when content releases
+act5.json
+act6.json
+interlude1.json   5.1 Ogham, The Refuge      ┐ Early Access only. 1.0 removed
+interlude2.json   5.2 Khari Bazaar           ┤ the Interludes, so these are
+interlude3.json   5.3 Mount Kriar, The Glade ┘ kept with enabled: false.
 ```
 
-To disable an act or interlude without deleting it, set `"enabled": false`. Acts 5 and 6 are already disabled this way since they're unreleased. When 1.0 ships, set the three interludes to `"enabled": false` and flip Acts 5 & 6 to `"enabled": true`.
+To disable an act or interlude without deleting it, set `"enabled": false`.
+
+Acts 5 and 6 were written from poe2db's 1.0 area and quest data and launch-week walkthroughs, not from a played log. Expect small fixes once someone plays through them: their `scenes.json` names are unconfirmed and they have no `dialogue.json` anchors yet.
 
 ---
 
@@ -68,7 +70,7 @@ Both tables were authored against one full campaign log. To re-check them after 
   "temporary": false,   // true = interlude placeholder (shown with a badge); omit for normal acts
   "tips": [              // Optional. Act-level strategy notes, shown in a collapsible box
     { "text": "Push to the Red Vale weapon racks — guaranteed 2nd-tier weapon base." },
-    { "text": "Runes of Aldur: Farrow's rune quest chain unlocks Runeforging.", "league": true }
+    { "text": "Conquerors of Wraeclast: bring the supply caches to Varric in town.", "league": true }
   ],
   "zones": [ ... ]
 }
@@ -104,8 +106,8 @@ All fields except `id` and `text` are optional — leave them out rather than se
 
 ### League-mechanic content
 
-`"league": true` marks an objective as tied to the *current* league mechanic (e.g. this patch's Farrow
-rune quest chain) rather than the permanent campaign — content that's genuinely useful now but likely
+`"league": true` marks an objective as tied to the *current* league mechanic (e.g. 1.0's Varric
+supply caches) rather than the permanent campaign — content that's genuinely useful now but likely
 to change or vanish next league. It always implies `optional: true`: don't set `optional: false` on a
 league-tagged objective, since the guide's "required to finish the act" math assumes league content is
 never mandatory. The in-app filter lets players hide league content once it goes stale; tag generously

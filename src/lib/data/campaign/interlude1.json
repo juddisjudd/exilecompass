@@ -1,7 +1,7 @@
 {
   "number": 5,
   "name": "Interlude 5.1: Ogham, The Refuge",
-  "enabled": true,
+  "enabled": false,
   "temporary": true,
   "zones": [
     {

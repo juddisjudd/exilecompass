@@ -28,7 +28,7 @@
         {
           "id": "cv1_1",
           "text": "Talk to The Hooded One and Sekhema Asala (×2)",
-          "notes": ["Farrow's rune quest doesn't continue here — every zone instead holds an optional Ezomyte Remnant, and Deshar holds this act's Runestone (see below)."]
+          "notes": ["Farrow's Runeseeker quest picks up again in Deshar (see below)"]
         },
         { "id": "cv1_3", "text": "Use the Desert Map → Halani Gates → talk to Sekhema Asala, return and talk again" },
         { "id": "cv1_4", "text": "Travel to Mawdun Quarry" }
@@ -129,8 +129,10 @@
       "objectives": [
         {
           "id": "mb_1",
-          "text": "Find the Lightless Caverns, unlock the Well of Souls",
-          "notes": ["Follow the cracks in the ground — they lead to the abyssal lair"]
+          "text": "Take the Lightless Passage to the Well of Souls, speak to the Lurking Creature and Sin",
+          "optional": true,
+          "notes": ["Follow the cracks in the ground — they lead to the abyssal lair"],
+          "reward": "Unlocks revealing Desecrated modifiers"
         },
         {
           "id": "mb_2",
@@ -309,25 +311,22 @@
         {
           "id": "dsh_5",
           "text": "Interact with the Runestone, summon Farrow and talk to him",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "dsh_6",
           "text": "Ride the caravan to the Skull of the Titan (the Runeseeker)",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "dsh_7",
           "text": "Follow the cave mouth to the Runic Vault, summon Farrow",
           "optional": true,
-          "league": true,
           "reward": "Unlocks Runic Inscriptions"
         },
         {
           "id": "dsh_2",
-          "text": "Kill the 2 Vultures in the side area",
+          "text": "Kill Hunin and Mugin (the 2 vultures) in the side area",
           "notes": ["Backup Djinn Barya (Lvl 28) — the easy ascend path, much simpler than Balbala"],
           "reward": "Djinn Barya (Lvl 28)"
         },
@@ -409,7 +408,7 @@
       "objectives": [
         {
           "id": "drd_1",
-          "text": "Travel to The Dreadnought, kill Jamanra, the Risen King (Act Boss)",
+          "text": "Travel to The Dreadnought, kill Jamanra, the Abomination (Act Boss)",
           "notes": ["0.5: the second dreadnought area was removed — Jamanra is fought directly here", "Already starts armor-broken; ~55k phys stuns him before the lightning fence phase"]
         },
         { "id": "drd_2", "text": "TP back to town" }

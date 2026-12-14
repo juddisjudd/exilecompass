@@ -1,13 +1,260 @@
 {
   "number": 5,
   "name": "ACT 5",
-  "enabled": false,
+  "enabled": true,
+  "tips": [
+    { "text": "Elwynian's two errands (the Cisterns and the Blighted Crypt) pay +5% Maximum Life and +40 Spirit. Both are optional and easy to walk past." },
+    { "text": "The Slums of Theopolis have no waypoint. Do everything there in one trip." },
+    { "text": "Cap Lightning, then Fire Resistance before Lumerius. Magnus in the Noble Terraces hits with Cold." }
+  ],
   "zones": [
     {
-      "id": "act5_placeholder",
-      "name": "Coming Soon",
+      "id": "act5_harbour",
+      "name": "Oriath Harbour",
       "objectives": [
-        { "id": "ph5_1", "text": "Content not released yet" }
+        { "id": "ohb_1", "text": "Travel inland, talk to The Hooded One" },
+        { "id": "ohb_2", "text": "Free Cedrus at the City Walls, follow him" },
+        { "id": "ohb_3", "text": "Kill Odyg, the Watch Sergeant before he can report you" },
+        {
+          "id": "ohb_4",
+          "text": "The Admiral and The Fair Marylene (the empty ships)",
+          "optional": true,
+          "notes": ["One ship holds a key, the other a locked chest"]
+        },
+        { "id": "ohb_5", "text": "Enter The Hideaway" }
+      ]
+    },
+    {
+      "id": "act5_hideaway",
+      "name": "The Hideaway (Town)",
+      "objectives": [
+        { "id": "hdw_1", "text": "Talk to Cedrus and The Hooded One" },
+        {
+          "id": "hdw_2",
+          "text": "Talk to Elwynian, accept Restoring the Supply",
+          "optional": true,
+          "notes": ["Starts the +5% Maximum Life errand in The Cisterns"]
+        },
+        {
+          "id": "hdw_3",
+          "text": "Talk to Varric, accept his missions",
+          "optional": true,
+          "league": true,
+          "notes": ["Eternal Servants sends you to the Garrisoned Estate (Tirox, Gemling Commander) and the Heretical Temple (Kyros, the Ruptured)"]
+        },
+        { "id": "hdw_4", "text": "Enter the Slums of Theopolis" }
+      ]
+    },
+    {
+      "id": "act5_slums",
+      "name": "Slums of Theopolis",
+      "objectives": [
+        { "id": "slm_1", "text": "Kill Ursea, Matron of the Slumborn", "optional": true },
+        {
+          "id": "slm_2",
+          "text": "Find the entrance to The Cisterns",
+          "notes": ["No waypoint in this zone"]
+        }
+      ]
+    },
+    {
+      "id": "act5_cisterns",
+      "name": "The Cisterns",
+      "objectives": [
+        { "id": "cst_1", "text": "Kill The Vermin Lord" },
+        {
+          "id": "cst_2",
+          "text": "Find the blockage, destroy the Roach Nests to start the Waterwheel",
+          "optional": true,
+          "notes": ["Return to Elwynian in The Hideaway for the Mysterious Vial, then use it"],
+          "reward": "Permanent 5% Maximum Life"
+        },
+        { "id": "cst_3", "text": "Find the way to the Plaza of Patrons" }
+      ]
+    },
+    {
+      "id": "act5_plaza",
+      "name": "Plaza of Patrons",
+      "objectives": [
+        { "id": "plz_1", "text": "Kill The Profane Colossus" },
+        {
+          "id": "plz_2",
+          "text": "Summon Cedrus, starts Dear Veronica",
+          "optional": true,
+          "notes": ["Opens The Grand Arena side area"]
+        },
+        { "id": "plz_3", "text": "Find the entrance to the Eternal Pantheon" }
+      ]
+    },
+    {
+      "id": "act5_arena",
+      "name": "The Grand Arena",
+      "objectives": [
+        {
+          "id": "arn_1",
+          "text": "Kill Thrax, Cyclops of Trarthus, pick up Veronica",
+          "optional": true,
+          "notes": ["Bring Veronica to Cedrus in The Hideaway for the Book of Specialisation", "Fire Resistance first: his ball catches fire, and the red-flash swings can't be blocked or parried"],
+          "reward": "2 Skill Points"
+        }
+      ]
+    },
+    {
+      "id": "act5_pantheon",
+      "name": "Eternal Pantheon",
+      "objectives": [
+        { "id": "pnt_1", "text": "Find the Temple of Innocence, summon Cedrus and The Hooded One, speak to Innocence" },
+        { "id": "pnt_2", "text": "Kill Phanos, Last Disciple of Auria in the neglected temple", "optional": true },
+        { "id": "pnt_3", "text": "Enter The Hallowed Tombs" }
+      ]
+    },
+    {
+      "id": "act5_tombs",
+      "name": "The Hallowed Tombs",
+      "objectives": [
+        { "id": "tmb_1", "text": "Kill Caelus, Blighted Knight" },
+        {
+          "id": "tmb_2",
+          "text": "Sanguar Tomb: find the Sanguar Acolyte for Varric",
+          "optional": true,
+          "league": true
+        },
+        {
+          "id": "tmb_3",
+          "text": "Find the way to the Gardens of Cecilia",
+          "notes": ["The Blighted Crypt also opens from this zone"]
+        }
+      ]
+    },
+    {
+      "id": "act5_crypt",
+      "name": "Blighted Crypt",
+      "objectives": [
+        {
+          "id": "bcr_1",
+          "text": "Summon Elwynian, find the Source of the Blight, kill the Heart of the Blight",
+          "optional": true,
+          "notes": ["The Heart doesn't attack: kill the reinforcements and the boss it calls first"]
+        },
+        {
+          "id": "bcr_2",
+          "text": "Break the Gemcrust Skull it leaves",
+          "optional": true,
+          "reward": "Permanent 40 Spirit"
+        },
+        {
+          "id": "bcr_3",
+          "text": "Return to Elwynian in The Hideaway",
+          "optional": true,
+          "reward": "Level 14 Uncut Skill Gem"
+        }
+      ]
+    },
+    {
+      "id": "act5_gardens",
+      "name": "Gardens of Cecilia",
+      "objectives": [
+        {
+          "id": "gdn_1",
+          "text": "Anatolia, the Dawn Artist, the Hedge Maze and the Overgrown Greenhouse",
+          "optional": true
+        },
+        { "id": "gdn_2", "text": "Cross to the Fallen Estates" }
+      ]
+    },
+    {
+      "id": "act5_estates",
+      "name": "Fallen Estates",
+      "objectives": [
+        { "id": "fes_1", "text": "Reach the gate, summon Cedrus and Elwynian" },
+        {
+          "id": "fes_2",
+          "text": "Enter the Estate of the High Templar",
+          "notes": ["One door to the Den of Pleasure is here; the other is in The Undercroft"]
+        }
+      ]
+    },
+    {
+      "id": "act5_templar",
+      "name": "Estate of the High Templar",
+      "objectives": [
+        { "id": "tmp_1", "text": "Speak to Elwynian, search the estate for the four busts" },
+        { "id": "tmp_2", "text": "Meet Elwynian in the Dining Hall, place the busts on the plinths" },
+        { "id": "tmp_3", "text": "Kill Siro, the Tortured Beast, enter The Undercroft" }
+      ]
+    },
+    {
+      "id": "act5_den",
+      "name": "Den of Pleasure",
+      "objectives": [
+        {
+          "id": "den_1",
+          "text": "Kill Armando, the Showman in the Theater of Flesh",
+          "optional": true,
+          "notes": ["Also drops 5 Rogue's Markers", "Walk out of the Spotlight circle: it ends in a heavy fire hit"],
+          "reward": "2 Skill Points"
+        }
+      ]
+    },
+    {
+      "id": "act5_undercroft",
+      "name": "The Undercroft",
+      "objectives": [
+        {
+          "id": "ucr_1",
+          "text": "Makeshift Prison: talk to the Deranged Man (Rafe), starts The Rat Eater",
+          "optional": true,
+          "notes": ["His leads point to the Blighted Crypt, the Den of Pleasure and the Cisterns (Rafe's Confession)"]
+        },
+        { "id": "ucr_2", "text": "Find the exit to the Cradle of the Nine" }
+      ]
+    },
+    {
+      "id": "act5_cradle",
+      "name": "Cradle of the Nine",
+      "objectives": [
+        { "id": "crd_1", "text": "Witness the Choosing Ceremony, reach the sarcophagus, speak to Essie" },
+        { "id": "crd_2", "text": "Kill Paulius, Protector of the Nine" },
+        { "id": "crd_3", "text": "Speak to Innocence, witness the Transference" },
+        {
+          "id": "crd_4",
+          "text": "Pick up the Twilight Doctrine",
+          "optional": true,
+          "reward": "Experience (use it)"
+        }
+      ]
+    },
+    {
+      "id": "act5_procession",
+      "name": "The Procession Hall",
+      "objectives": [
+        { "id": "prc_1", "text": "Kill Nero, Pontifex of Utopia" },
+        { "id": "prc_2", "text": "Enter the Noble Terraces" }
+      ]
+    },
+    {
+      "id": "act5_terraces",
+      "name": "Noble Terraces",
+      "objectives": [
+        { "id": "nbt_1", "text": "Find the Sea Gate, witness Lumerius' speech" },
+        {
+          "id": "nbt_2",
+          "text": "Kill Magnus, Gavel of the Saviour, open the Sea Gate",
+          "notes": ["Cold damage; his cyclone can't be blocked or parried"]
+        }
+      ]
+    },
+    {
+      "id": "act5_square",
+      "name": "Square of the Saviour",
+      "objectives": [
+        { "id": "sqs_1", "text": "Speak to The Hooded One" },
+        {
+          "id": "sqs_2",
+          "text": "Defeat Lumerius, the Saviour (Final Act 5 Boss)",
+          "notes": ["Phase 1 is mostly physical, phase 2 lightning and fire", "His ring slams and the two Rings of Destruction can't be blocked or parried: keep a dodge roll ready"]
+        },
+        { "id": "sqs_3", "text": "Continue to All That Remains, Act 6 begins" }
       ]
     }
   ]

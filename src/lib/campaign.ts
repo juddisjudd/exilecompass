@@ -36,7 +36,7 @@ export interface CampaignAct {
   name: string;
   /** Set to false to hide this act/interlude from the guide without deleting its data. */
   enabled: boolean;
-  /** True for temporary interludes that will be replaced by proper acts at 1.0. */
+  /** True for the Early Access interludes, which 1.0 removed (shown with a badge). */
   temporary?: boolean;
   /** Act-level strategy notes shown in a collapsible box above the zone list. */
   tips?: CampaignTip[];

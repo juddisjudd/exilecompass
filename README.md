@@ -32,7 +32,7 @@ always know which one you are looking at.
 ### Path of Exile 2
 
 - **Campaign Guide.** A collapsible act → zone → objective checklist for the
-  full campaign, including the current interludes. Each act has a progress bar,
+  full campaign, Acts 1 to 6. Each act has a progress bar,
   speedrun tips, and an optional filter for current-league mechanics.
   **Auto-progress** reads your `Client.txt` log and keeps a "you are here"
   marker on the zone you are in. It expands and scrolls to that zone as you

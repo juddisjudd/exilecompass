@@ -5,7 +5,8 @@
   "tips": [
     { "text": "Red Vale weapon racks always drop a 2nd-tier weapon base." },
     { "text": "Kill Draven before Asinia in the Cemetery, then re-enter the zone — her drops scale up." },
-    { "text": "Magic (blue) packs give far more XP than white ones — skip whites unless under-leveled." }
+    { "text": "Magic (blue) packs give far more XP than white ones — skip whites unless under-leveled." },
+    { "text": "Conquerors of Wraeclast: every zone holds supply caches guarded by monsters. Kill the guards and bring the caches to Varric in town.", "league": true }
   ],
   "zones": [
     {
@@ -36,8 +37,7 @@
           "id": "clf_1",
           "text": "Talk to Farrow — starts the Runeseeker quest",
           "optional": true,
-          "league": true,
-          "notes": ["Farrow is this league's NPC. Talking to him here only starts the quest — the Verisium Anvil unlocks later, after you collect all 3 Runestones and run the Lost Catacombs (see below)."]
+          "notes": ["Talking to him here only starts the quest. Collect all 3 Runestones, then run the Lost Catacombs (see below). The quest ends in Act 4 at Plunder's Point."]
         },
         {
           "id": "clf_2",
@@ -119,8 +119,8 @@
       "name": "The Grelwood (Return)",
       "objectives": [
         { "id": "grr_1", "text": "Activate the 3 Runic Seals" },
-        { "id": "grr_2", "text": "Talk to Una, then TP back to town" },
-        { "id": "grr_3", "text": "Talk to Una in town, then TP to Grim Tangle" }
+        { "id": "grr_2", "text": "Talk to Una" },
+        { "id": "grr_3", "text": "Go to the Grim Tangle", "notes": ["No town trip needed: Una can be summoned there right away"] }
       ]
     },
     {
@@ -129,20 +129,18 @@
       "objectives": [
         {
           "id": "grt_1",
-          "text": "Find the exit to the Cemetery of the Eternals",
-          "notes": ["Follow mushrooms toward the Druid, caskets toward the Cemetery"]
+          "text": "Summon Una"
         },
         {
           "id": "grt_4",
           "text": "Find the Runestone (1 of 3), summon Farrow and talk to him",
           "optional": true,
-          "league": true,
           "notes": ["This first Runestone sits on the path you'd normally take through the zone."]
         },
         {
           "id": "grt_2",
-          "text": "Kill The Rotten Druid",
-          "optional": true,
+          "text": "Kill Ervig, the Rotten Druid",
+          "notes": ["Follow the mushrooms to find him", "Killing him opens the way to the Cemetery of the Eternals"],
           "reward": "Uncut Support Gem"
         },
         { "id": "grt_3", "text": "Enter the Cemetery of the Eternals" }
@@ -209,12 +207,12 @@
         {
           "id": "hnt_1",
           "text": "Find the Runestone (2 of 3), summon Farrow and talk to him",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "hnt_1b",
           "text": "Talk to Delwyn",
+          "optional": true,
           "notes": ["Delwyn is a bit further into the zone than Farrow"]
         },
         {
@@ -277,7 +275,6 @@
           "id": "ogm_4",
           "text": "Find the last Runestone (3 of 3, in a crop field), summon Farrow and talk to him",
           "optional": true,
-          "league": true,
           "notes": ["With all 3 Runestones found, teleport to The Grelwood to finish the Runeseeker chain — see the next section"]
         },
         {
@@ -296,38 +293,34 @@
         {
           "id": "ctc_1",
           "text": "Talk to Farrow near the Tree of Souls in The Grelwood",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "ctc_2",
           "text": "Enter the Lost Catacombs, find the Runic Vault, talk to Farrow",
-          "optional": true,
-          "league": true
+          "optional": true
         },
         {
           "id": "ctc_3",
           "text": "(First character) Grab the Liquid Verisium",
-          "optional": true,
-          "league": true
+          "optional": true
         },
-        { "id": "ctc_4", "text": "TP back to town", "optional": true, "league": true }
+        { "id": "ctc_4", "text": "TP back to town", "optional": true }
       ]
     },
     {
       "id": "act1_clearfell_verisium",
       "name": "Clearfell Encampment (Runeseeker)",
       "objectives": [
-        { "id": "cfv_1", "text": "Talk to Una", "optional": true, "league": true },
+        { "id": "cfv_1", "text": "Talk to Una", "optional": true },
         {
           "id": "cfv_2",
           "text": "Talk to Farrow, use the Verisium Anvil, talk to Farrow again",
           "optional": true,
-          "league": true,
           "notes": ["Runeforging lets you spend Verisium to add Runic Ward to gear — a regenerating shield that absorbs damage at 1 life each, free on lower-level bases."],
-          "reward": "Unlocks Verisium Runeforging"
+          "reward": "30 Verisium"
         },
-        { "id": "cfv_3", "text": "Teleport to Ogham Village", "optional": true, "league": true }
+        { "id": "cfv_3", "text": "Teleport to Ogham Village", "optional": true }
       ]
     },
     {

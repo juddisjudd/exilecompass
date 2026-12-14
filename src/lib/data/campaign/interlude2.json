@@ -1,7 +1,7 @@
 {
   "number": 6,
   "name": "Interlude 5.2: Khari Bazaar",
-  "enabled": true,
+  "enabled": false,
   "temporary": true,
   "zones": [
     {
