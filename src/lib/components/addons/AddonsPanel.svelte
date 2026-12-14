@@ -66,12 +66,24 @@
   // Sandboxed bootstrap document. `allow-scripts` WITHOUT `allow-same-origin`
   // gives the iframe an opaque origin: no access to the parent DOM, app
   // localStorage, or Tauri APIs. It imports the addon bundle from a blob and
-  // talks to the host only over postMessage. (App CSP is null, so blob module
-  // imports and this inline script are permitted.)
+  // talks to the host only over postMessage. An opaque origin can still reach
+  // the network, so PANEL_CSP leaves that permission-checked bridge as the only
+  // way out: images must be data:/blob: URLs, which is what fetchImage returns.
+  const PANEL_CSP = [
+    "default-src 'none'",
+    "script-src 'unsafe-inline' blob:",
+    "style-src 'unsafe-inline'",
+    'img-src data: blob:',
+    'font-src data: blob:',
+    'media-src data: blob:',
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
   // As a top-level tab the view's own padding already insets the frame, so the
   // document keeps only a hairline of its own — at the default window size the
   // panel is ~490px wide and every 10px counts.
   const bootstrap = (padding: number) => `<!doctype html><html><head><meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="${PANEL_CSP}" />
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; }

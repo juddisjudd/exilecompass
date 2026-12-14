@@ -185,17 +185,19 @@ export interface AddonHost {
     remove?(key: string): Promise<void>;
   };
   /**
-   * HTTPS GET performed by the host (the sandboxed iframe has an opaque
-   * origin, so APIs without CORS headers are unreachable from it). The URL
-   * hostname must be covered by a \`network.fetch:<host>\` permission.
+   * HTTPS GET performed by the host. The panel has no network access of its
+   * own: its Content-Security-Policy blocks fetch, XHR, WebSockets, beacons and
+   * remote <img>, font and media URLs, so every request goes through these
+   * permission-checked methods. The URL hostname must be covered by a
+   * \`network.fetch:<host>\` permission.
    * Absent on ExileCompass versions before 1.4.0.
    */
   net?: {
     fetch(url: string): Promise<AddonFetchResponse>;
     /**
      * Image fetch cached on disk by the host for about a week, returned as a
-     * \`data:\` URL — use it for <img> sources, since the sandboxed panel
-     * can't use the browser's HTTP cache. Absent before ExileCompass 1.4.1.
+     * \`data:\` URL. Use it for every <img> source: the panel can't load a
+     * remote image URL itself. Absent before ExileCompass 1.4.1.
      */
     fetchImage?(url: string): Promise<string>;
     /**
