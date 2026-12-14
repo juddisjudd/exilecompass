@@ -3,6 +3,8 @@
 <html lang="%paraglide.lang%" dir="%paraglide.dir%">
 	<head>
 		<meta charset="utf-8" />
+		<!-- An add-on panel's own CSP can't stop its frame navigating itself to an outside URL; this can. -->
+		<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.png" />
 
 		<meta
