@@ -1548,6 +1548,25 @@ fn unix_ms(time: std::time::SystemTime) -> Option<u64> {
     u64::try_from(since.as_millis()).ok()
 }
 
+/// Reads a body but gives up at the first chunk past `max`, so a huge or endless response never fills memory.
+async fn read_body_capped(
+    mut response: reqwest::Response,
+    max: usize,
+    too_large: &str,
+) -> Result<Vec<u8>, String> {
+    if response.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_large.to_string());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if body.len() + chunk.len() > max {
+            return Err(too_large.to_string());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 /// Plain HTTPS GET for an add-on panel. Sandboxed panels have an opaque
 /// origin, so any API without CORS headers (poe.ninja, …) is unreachable from
 /// them; the Svelte bridge checks the add-on's `network.fetch:<host>`
@@ -1574,7 +1593,8 @@ async fn addons_fetch_text(url: String) -> Result<AddonFetchResponse, String> {
         .await
         .map_err(|e| format!("Network error: {e}"))?;
     let status = response.status().as_u16();
-    let body = response.text().await.map_err(|e| e.to_string())?;
+    let bytes = read_body_capped(response, ADDON_TEXT_MAX_BYTES, "Response too large").await?;
+    let body = String::from_utf8_lossy(&bytes).into_owned();
     Ok(AddonFetchResponse { status, body, fetched_at: None })
 }
 
@@ -1672,13 +1692,7 @@ async fn addons_request(
                 .map(|v| (name.as_str().to_string(), v.to_string()))
         })
         .collect();
-    if response.content_length().is_some_and(|n| n > ADDON_REQUEST_MAX_RESPONSE as u64) {
-        return Err("Response too large".to_string());
-    }
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > ADDON_REQUEST_MAX_RESPONSE {
-        return Err("Response too large".to_string());
-    }
+    let bytes = read_body_capped(response, ADDON_REQUEST_MAX_RESPONSE, "Response too large").await?;
     Ok(AddonRequestResponse {
         status,
         headers,
@@ -1793,10 +1807,7 @@ async fn addons_fetch_image(app: AppHandle, url: String) -> Result<String, Strin
         .into_iter()
         .find(|(m, _)| *m == mime)
         .ok_or_else(|| format!("Not an image ({mime})"))?;
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > ADDON_IMAGE_MAX_BYTES {
-        return Err("Image too large".to_string());
-    }
+    let bytes = read_body_capped(response, ADDON_IMAGE_MAX_BYTES, "Image too large").await?;
     let _ = std::fs::write(dir.join(format!("{key}.{ext}")), &bytes);
     Ok(format!("data:{mime};base64,{}", base64_encode(&bytes)))
 }
@@ -1867,10 +1878,7 @@ async fn addons_fetch_cached(
         }
     };
     let status = response.status().as_u16();
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > ADDON_TEXT_MAX_BYTES {
-        return Err("Response too large".to_string());
-    }
+    let bytes = read_body_capped(response, ADDON_TEXT_MAX_BYTES, "Response too large").await?;
     let body = String::from_utf8_lossy(&bytes).into_owned();
     if status == 200 {
         let _ = std::fs::write(&path, &body);
@@ -2314,6 +2322,55 @@ pub fn run() {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    fn serve_once(head: &'static str, chunks: Option<usize>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = std::io::Read::read(&mut stream, &mut buf);
+            let _ = stream.write_all(head.as_bytes());
+            let chunk = format!("{:x}\r\n{}\r\n", 64 * 1024, "a".repeat(64 * 1024));
+            let mut sent = 0;
+            while chunks.is_none_or(|n| sent < n) {
+                if stream.write_all(chunk.as_bytes()).is_err() {
+                    return;
+                }
+                sent += 1;
+            }
+            let _ = stream.write_all(b"0\r\n\r\n");
+        });
+        url
+    }
+
+    fn read_capped(url: &str, max: usize) -> Result<Vec<u8>, String> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        tauri::async_runtime::block_on(async {
+            let response = reqwest::Client::new().get(url).send().await.map_err(|e| e.to_string())?;
+            read_body_capped(response, max, "too large").await
+        })
+    }
+
+    const CHUNKED: &str = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+
+    #[test]
+    fn capped_body_stops_an_endless_response() {
+        let url = serve_once(CHUNKED, None);
+        assert_eq!(read_capped(&url, 1024 * 1024), Err("too large".to_string()));
+    }
+
+    #[test]
+    fn capped_body_rejects_a_declared_length_up_front() {
+        let url = serve_once("HTTP/1.1 200 OK\r\nContent-Length: 999999999\r\n\r\n", Some(0));
+        assert_eq!(read_capped(&url, 1024 * 1024), Err("too large".to_string()));
+    }
+
+    #[test]
+    fn capped_body_returns_a_body_under_the_limit() {
+        let url = serve_once(CHUNKED, Some(4));
+        assert_eq!(read_capped(&url, 1024 * 1024).map(|b| b.len()), Ok(4 * 64 * 1024));
+    }
 
     fn tail(path: &std::path::Path, from: u64) -> LogTailResult {
         tauri::async_runtime::block_on(read_log_tail(path.to_string_lossy().into_owned(), from)).unwrap()
