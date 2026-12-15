@@ -25,10 +25,12 @@ function tokenize(raw: string): { inner: string; negated: boolean }[] {
 }
 
 // Bare (unquoted) `!word` exclusion tokens, e.g. the trailing `!block`.
-function bareExcludes(raw: string): string {
+function bareExcludes(raw: string, skip?: Set<string>): string {
   const outside = raw.replace(/"[^"]*"/g, ' ');
   const kws: string[] = [];
-  for (const m of outside.matchAll(/(?:^|\s)!(\S+)/g)) kws.push(m[1]);
+  for (const m of outside.matchAll(/(?:^|\s)!(\S+)/g)) {
+    if (!skip?.has(m[1])) kws.push(m[1]);
+  }
   return kws.join(' ');
 }
 
@@ -70,14 +72,15 @@ function rawCondition(piece: string): SelectOption {
 function buildGroup(inner: string, affixes: Affix[], id: number): { group: ModGroup; matched: number } {
   const conditions: SelectOption[] = [];
   let matched = 0;
+  const sorted = [...affixes].sort((a, b) => b.regex.length - a.regex.length);
   for (const piece of splitTop(inner)) {
-    const hit = [...affixes]
-      .sort((a, b) => b.regex.length - a.regex.length)
-      .find((a) => a.regex && piece.includes(a.regex));
+    const hit = sorted.find(
+      (a) => a.regex && (piece === a.regex || (a.regex.length >= 3 && piece.includes(a.regex))),
+    );
     if (hit && !conditions.some((c) => c.id === hit.id)) {
       conditions.push(affixToCondition(hit));
       matched++;
-    } else {
+    } else if (!hit) {
       conditions.push(rawCondition(piece));
     }
   }
@@ -136,7 +139,7 @@ function decodeVendorFrag(frag: string): string[] | null {
     return inner.replace(/[()]/g, '').split('|').map((c) => `\\d ${c}.+da`);
   }
   if ((m = frag.match(/^o \(all a(?:\|([a-z|]+))?\)$/))) {
-    return (m[1] ? m[1].split('|') : []).map((c) => `o (all a|${c})`);
+    return m[1] ? m[1].split('|').map((c) => `o (all a|${c})`) : null;
   }
   return null;
 }
@@ -184,8 +187,10 @@ export function importRegex(
           for (const a of atoms) {
             const opt = vendorByRegex(a);
             if (opt) {
-              conditions.push(vendorOptionToCondition(opt));
-              recognised++;
+              if (!conditions.some((c) => c.id === opt.id)) {
+                conditions.push(vendorOptionToCondition(opt));
+                recognised++;
+              }
             } else {
               conditions.push(rawCondition(a));
             }
@@ -207,14 +212,16 @@ export function importRegex(
     const w = fresh.waystone;
     const groups: ModGroup[] = [];
     const outside = raw.replace(/"[^"]*"/g, ' ');
+    const consumedExcludes = new Set<string>();
     if (/\bdelir/.test(outside)) {
       w.state.delirious = true;
       recognised++;
     }
-    if (/(?:^|\s)!corr/.test(outside)) {
+    if (/(?:^|\s)!corr(?:\s|$)/.test(outside)) {
       w.state.uncorrupted = true;
+      consumedExcludes.add('corr');
       recognised++;
-    } else if (/(?:^|\s)corr/.test(outside)) {
+    } else if (/(?:^|\s)corr(?:\s|$)/.test(outside)) {
       w.state.corrupted = true;
       recognised++;
     }
@@ -222,11 +229,17 @@ export function importRegex(
       if (negated) {
         const built = buildGroup(inner, data.waystone, 0);
         const real = built.group.conditions.filter((c) => (c.id ?? -1) >= 0);
+        const rawLeft = built.group.conditions.filter((c) => (c.id ?? -1) < 0);
         if (real.length) {
-          w.modifier.unwantedMods.push(...real);
+          for (const c of real) {
+            if (!w.modifier.unwantedMods.some((u) => u.id === c.id)) {
+              w.modifier.unwantedMods.push(c);
+            }
+          }
           recognised += real.length;
-        } else {
-          leftover.push(`"!${inner}"`);
+        }
+        if (rawLeft.length) {
+          leftover.push(`"!${rawLeft.map((c) => c.regex).join('|')}"`);
         }
         continue;
       }
@@ -236,12 +249,12 @@ export function importRegex(
         recognised += built.matched;
         gid++;
       } else {
-        leftover.push(`"${inner}"`); // tier / quantifiers — preserved verbatim
+        leftover.push(`"${inner}"`);
       }
     }
     if (groups.length) w.groups = groups;
     w.resultSettings.customText = leftover.join(' ');
-    w.resultSettings.excludeKeywords = excludes;
+    w.resultSettings.excludeKeywords = bareExcludes(raw, consumedExcludes);
     settings.waystone = w;
     return { recognised, leftover: leftover.join(' ') };
   }
@@ -257,7 +270,11 @@ export function importRegex(
       tual: 'ritual',
       eer: 'overseer',
     };
-    for (const { inner } of tokens) {
+    for (const { inner, negated } of tokens) {
+      if (negated) {
+        leftover.push(`"!${inner}"`);
+        continue;
+      }
       let m: RegExpMatchArray | null;
       if ((m = inner.match(/^y: \(?([nm](?:\|[nm])*)\)?$/))) {
         for (const c of m[1].split('|')) {
@@ -303,7 +320,11 @@ export function importRegex(
     ranges: e.ranges,
   }));
   const groups: ModGroup[] = [];
-  for (const { inner } of tokens) {
+  for (const { inner, negated } of tokens) {
+    if (negated) {
+      leftover.push(`"!${inner}"`);
+      continue;
+    }
     const built = buildGroup(inner, relicOpts, gid);
     if (built.matched > 0) {
       groups.push(built.group);

@@ -18,7 +18,14 @@ function rangeRegex(min: string, max: string, low: number, high: number, prefix:
 
 export function generateGemsRegex(gemTokens: GemToken[], s: GemsSettings): string {
   const names = gemTokens.filter((g) => s.selected.includes(g.id)).map((g) => g.regex);
-  const nameRegex = names.length === 0 ? '' : names.length === 1 ? names[0] : `"${names.join('|')}"`;
+  const nameRegex =
+    names.length === 0
+      ? ''
+      : names.length === 1
+        ? names[0].includes(' ')
+          ? `"${names[0]}"`
+          : names[0]
+        : `"${names.join('|')}"`;
   const levelValueRegex = rangeRegex(s.levelMin, s.levelMax, 1, 21, 'level: ');
   const qualityValueRegex = rangeRegex(s.qualityMin, s.qualityMax, 0, 23, 'quality: \\+', '%');
   const levelRegex = s.levelEnabled && levelValueRegex ? `"${levelValueRegex}"` : '';

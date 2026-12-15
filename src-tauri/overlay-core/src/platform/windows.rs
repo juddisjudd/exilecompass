@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{mpsc, Mutex, OnceLock};
 
 use windows_sys::core::BOOL;
 use windows_sys::Win32::{
@@ -178,10 +178,10 @@ static CHORDS: Mutex<Vec<KeyChord>> = Mutex::new(Vec::new());
 /// Virtual-key codes currently held down — used to ignore OS auto-repeat so a
 /// held key fires the callback only once per physical press.
 static DOWN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
-/// Callback invoked when a chord matches while the target window is foreground.
-static CALLBACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
-/// Win32 thread id of the running hook thread, if any.
-static HOOK_THREAD: Mutex<Option<u32>> = Mutex::new(None);
+/// Channel to dispatch trigger callbacks off the WH_KEYBOARD_LL thread.
+static TRIGGER_TX: OnceLock<mpsc::SyncSender<()>> = OnceLock::new();
+/// Win32 thread id and join handle of the running hook thread, if any.
+static HOOK_THREAD: Mutex<Option<(u32, std::thread::JoinHandle<()>)>> = Mutex::new(None);
 
 const VK_SHIFT: u32 = 0x10;
 const VK_CONTROL: u32 = 0x11;
@@ -234,8 +234,8 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
                         })
                     });
                     if matched {
-                        if let Some(cb) = CALLBACK.get() {
-                            cb();
+                        if let Some(tx) = TRIGGER_TX.get() {
+                            let _ = tx.try_send(());
                         }
                     }
                 }
@@ -248,9 +248,18 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
 
 /// Store the trigger callback once (later calls are no-ops); the hook itself is installed by `refresh_hook`.
 pub fn start_keyboard_hook<F: Fn() + Send + Sync + 'static>(on_trigger: F) {
-    if CALLBACK.set(Box::new(on_trigger)).is_err() {
-        return; // already started
+    if TRIGGER_TX.get().is_some() {
+        return;
     }
+    let (tx, rx) = mpsc::sync_channel::<()>(4);
+    if TRIGGER_TX.set(tx).is_err() {
+        return;
+    }
+    std::thread::spawn(move || {
+        while rx.recv().is_ok() {
+            on_trigger();
+        }
+    });
     refresh_hook();
 }
 
@@ -270,23 +279,25 @@ pub fn set_trigger_chords(chords: Vec<KeyChord>) {
 
 /// Runs the hook thread only while it can fire, since every keystroke on the system waits for it.
 fn refresh_hook() {
-    let wanted = CALLBACK.get().is_some()
+    let mut thread = HOOK_THREAD.lock().unwrap_or_else(|e| e.into_inner());
+    let wanted = TRIGGER_TX.get().is_some()
         && FOREGROUND_TARGET.load(Ordering::Relaxed) != 0
         && CHORDS.lock().is_ok_and(|c| !c.is_empty());
-    let mut thread = HOOK_THREAD.lock().unwrap_or_else(|e| e.into_inner());
-    match (*thread, wanted) {
-        (None, true) => *thread = spawn_hook_thread(),
-        (Some(id), false) => {
-            unsafe { PostThreadMessageW(id, WM_QUIT, 0, 0) };
-            *thread = None;
+    match (thread.is_some(), wanted) {
+        (false, true) => *thread = spawn_hook_thread(),
+        (true, false) => {
+            if let Some((id, handle)) = thread.take() {
+                unsafe { PostThreadMessageW(id, WM_QUIT, 0, 0) };
+                let _ = handle.join();
+            }
         }
         _ => {}
     }
 }
 
-fn spawn_hook_thread() -> Option<u32> {
+fn spawn_hook_thread() -> Option<(u32, std::thread::JoinHandle<()>)> {
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || unsafe {
+    let handle = std::thread::spawn(move || unsafe {
         let mut msg: MSG = std::mem::zeroed();
         // Creates this thread's message queue, so a WM_QUIT posted right after the id is sent is not lost.
         PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
@@ -306,5 +317,11 @@ fn spawn_hook_thread() -> Option<u32> {
         }
         UnhookWindowsHookEx(hook);
     });
-    rx.recv().ok().flatten()
+    match rx.recv().ok().flatten() {
+        Some(id) => Some((id, handle)),
+        None => {
+            let _ = handle.join();
+            None
+        }
+    }
 }

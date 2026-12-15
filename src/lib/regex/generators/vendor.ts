@@ -24,38 +24,45 @@ function characterLevel(settings: Settings['vendor']['characterLevel']): string 
   return createLevelRangeRegex(settings.min, settings.max, 's: level ');
 }
 
-function createLevelRangeRegex(min: number, max: number, prefix: string): string | null {
+function createLevelRangeRegex(rawMin: number, rawMax: number, prefix: string): string | null {
+  const min = Number.isFinite(rawMin) ? Math.max(0, Math.floor(rawMin)) : 0;
+  const max = Number.isFinite(rawMax) ? Math.max(0, Math.floor(rawMax)) : 0;
   if (min === 0 && max === 0) return null;
   if (max > 0 && min > max) return null;
-  const effectiveMax = max === 0 ? 99 : max;
+  const include100 = (max === 0 && min <= 100) || max >= 100;
+  const cappedMax = max === 0 ? 100 : Math.min(100, max);
 
   let body: string;
-  if (min === 0 && effectiveMax === 99) {
-    body = `${prefix}(\\d{1,2})\\b`;
-  } else if (min > 0 && min === effectiveMax) {
+  if (min >= 100) {
+    body = `${prefix}(100)\\b`;
+  } else if (min === 0 && cappedMax === 100) {
+    body = `${prefix}(\\d{1,2}|100)\\b`;
+  } else if (min > 0 && min === cappedMax) {
     body = `${prefix}(${min})\\b`;
   } else {
-    const singleDigits = min <= 9 ? rangePattern(min, Math.min(9, effectiveMax)) : '';
-    const tens = Math.floor(Math.min(Math.max(min, 10), effectiveMax) / 10);
-    const maxTens = Math.floor(effectiveMax / 10);
+    const twoDigitMax = Math.min(99, cappedMax);
     const patterns: string[] = [];
-    if (singleDigits) patterns.push(singleDigits);
-    if (tens <= maxTens) {
+    if (min <= 9) {
+      const single = rangePattern(min, Math.min(9, twoDigitMax));
+      if (single) patterns.push(single);
+    }
+    if (twoDigitMax >= 10) {
+      const twoDigitMin = Math.max(min, 10);
+      const tens = Math.floor(twoDigitMin / 10);
+      const maxTens = Math.floor(twoDigitMax / 10);
       if (tens === maxTens) {
-        const minOnes = min > 9 ? min % 10 : 0;
-        const maxOnes = effectiveMax % 10;
-        patterns.push(`${tens}[${minOnes}-${maxOnes}]`);
+        const minOnes = twoDigitMin % 10;
+        const maxOnes = twoDigitMax % 10;
+        patterns.push(minOnes === maxOnes ? `${tens}${minOnes}` : `${tens}[${minOnes}-${maxOnes}]`);
       } else {
-        if (min <= tens * 10 + 9 && min > tens * 10) {
-          patterns.push(`${tens}[${min % 10}-9]`);
-        } else if (min <= tens * 10) {
-          patterns.push(`${tens}\\d`);
-        }
+        if (twoDigitMin % 10 > 0) patterns.push(`${tens}[${twoDigitMin % 10}-9]`);
+        else patterns.push(`${tens}\\d`);
         if (maxTens > tens + 1) patterns.push(`[${tens + 1}-${maxTens - 1}]\\d`);
-        if (effectiveMax % 10 > 0) patterns.push(`${maxTens}[0-${effectiveMax % 10}]`);
+        if (twoDigitMax % 10 > 0) patterns.push(`${maxTens}[0-${twoDigitMax % 10}]`);
         else patterns.push(`${maxTens}0`);
       }
     }
+    if (include100) patterns.push('100');
     body = `${prefix}(${patterns.join('|')})\\b`;
   }
   // Quoted so the spaces in the prefix don't split it into separate AND tokens.

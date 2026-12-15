@@ -54,14 +54,12 @@
 
   const assembled = $derived(builder1.result);
   const charCount = $derived(assembled.length);
-  // PoE's vendor/stash search box has a widely-cited ~50 char practical limit
-  // (poe.re itself enforces 250 in one place but shows a "50
-  // characters" message in another — we pick one consistent number instead
-  // of carrying that mismatch forward).
-  const charOver = $derived(charCount >= 50);
-  const charWarn = $derived(charCount >= 40 && !charOver);
+  const charLimit = $derived(builder1.category === 'vendor' ? 50 : 250);
+  const charOver = $derived(charCount > charLimit);
+  const charWarn = $derived(charCount >= Math.round(charLimit * 0.8) && !charOver);
 
-  const settings = builder1.settings;
+  const settings = $derived(builder1.settings);
+  const LIST_CAP = 120;
 
   async function copy() {
     if (!assembled) return;
@@ -97,6 +95,43 @@
     const s = settings.gems;
     return g.options.support ? s.showSupports && (s.supportType === 'all' || g.rawText.toLowerCase().includes('awakened')) : s.showSkills;
   }
+  const selectedGemSet = $derived(new Set(settings.gems.selected));
+  const filteredGems = $derived(sortedGems.filter((t) => gemVisible(t) && matches(t.rawText, gemFilter)));
+  const visibleGems = $derived(filteredGems.slice(0, LIST_CAP));
+
+  const flatItemBases = $derived(
+    (builder1.itemBases ?? []).flatMap((b) =>
+      b.items.map((item) => ({ baseType: b.name, item, search: `${b.name} ${item}`.toLowerCase() })),
+    ),
+  );
+  const filteredItemBases = $derived.by(() => {
+    const q = itemBaseFilter.trim().toLowerCase();
+    return q ? flatItemBases.filter((e) => e.search.includes(q)) : flatItemBases;
+  });
+  const visibleItemBases = $derived(filteredItemBases.slice(0, LIST_CAP));
+
+  const baseItemMods = $derived.by(() => {
+    const baseType = settings.items.baseType;
+    const item = baseType ? builder1.itemMods?.[baseType] : undefined;
+    const map = builder1.affixMap;
+    if (!item || !map) return [];
+    const seen = new Set<string>();
+    const out: (typeof map)[string][] = [];
+    for (const cat of item.categoryRegex) {
+      for (const mod of cat.modifiers) {
+        const key = `${baseType}-${cat.category}-${mod.desc}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const entry = map[key];
+        if (entry) out.push(entry);
+      }
+    }
+    return out;
+  });
+  const filteredItemMods = $derived.by(() => {
+    const q = itemModFilter.trim().toLowerCase();
+    return q ? baseItemMods.filter((mod) => mod.desc.toLowerCase().includes(q)) : baseItemMods;
+  });
 
   function heistLevel(name: string): { start: number; end: number } {
     return settings.heist.contractLevels[name] ?? { start: 0, end: 0 };
@@ -190,9 +225,9 @@
         <button class="act-btn act-save" onclick={() => (showSaveFav = !showSaveFav)} disabled={!assembled} title={m.regex_save_fav()}>★</button>
         <div class="char-bar">
           <div class="char-track">
-            <div class="char-fill" class:warn={charWarn} class:over={charOver} style="width: {Math.min((charCount / 50) * 100, 100)}%"></div>
+            <div class="char-fill" class:warn={charWarn} class:over={charOver} style="width: {Math.min((charCount / charLimit) * 100, 100)}%"></div>
           </div>
-          <span class="char-label" class:warn={charWarn} class:over={charOver}>{charCount}/50{charOver ? ` (+${charCount - 50})` : ''}</span>
+          <span class="char-label" class:warn={charWarn} class:over={charOver}>{charCount}/{charLimit}{charOver ? ` (+${charCount - charLimit})` : ''}</span>
         </div>
         <button class="reset-btn" onclick={() => resetCategory(builder1.category)} title={m.action_reset()}>
           <span class="reset-icon" aria-hidden="true">↺</span>
@@ -327,11 +362,14 @@
 
           <input class="custom-input" bind:value={gemFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" />
           <div class="pick-list pick-list-tall">
-            {#each sortedGems.filter((t) => gemVisible(t) && matches(t.rawText, gemFilter)) as token (token.id)}
-              <button type="button" class="pick-row" class:on={settings.gems.selected.includes(token.id)} onclick={() => toggleInArray(settings.gems.selected, token.id)}>
+            {#each visibleGems as token (token.id)}
+              <button type="button" class="pick-row" class:on={selectedGemSet.has(token.id)} onclick={() => toggleInArray(settings.gems.selected, token.id)}>
                 <span class="gem-color gem-{token.options.c}"></span>{token.rawText}
               </button>
             {/each}
+            {#if filteredGems.length > LIST_CAP}
+              <span class="empty-hint">Showing {LIST_CAP} of {filteredGems.length} — type to filter</span>
+            {/if}
           </div>
         {/if}
 
@@ -342,7 +380,7 @@
           <div class="group-label">{m.poe1regex_items_base()}</div>
           <input class="custom-input" bind:value={itemBaseFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" />
           <div class="pick-list">
-            {#each builder1.itemBases.flatMap((b) => b.items.map((item) => ({ baseType: b.name, item }))).filter((e) => matches(`${e.baseType} ${e.item}`, itemBaseFilter)) as entry (entry.baseType + '::' + entry.item)}
+            {#each visibleItemBases as entry (entry.baseType + '::' + entry.item)}
               <button
                 type="button"
                 class="pick-row"
@@ -350,6 +388,9 @@
                 onclick={() => { settings.items.baseType = entry.baseType; settings.items.item = entry.item; }}
               >{entry.item} <span class="pick-row-sub">— {entry.baseType}</span></button>
             {/each}
+            {#if filteredItemBases.length > LIST_CAP}
+              <span class="empty-hint">Showing {LIST_CAP} of {filteredItemBases.length} — type to filter</span>
+            {/if}
           </div>
 
           {#if settings.items.baseType}
@@ -366,7 +407,7 @@
               </div>
               <input class="custom-input" bind:value={itemModFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" style="margin-top:6px" />
               <div class="pick-list pick-list-tall">
-                {#each Object.values(builder1.affixMap).filter((mod) => mod.baseType === settings.items.baseType && matches(mod.desc, itemModFilter)) as mod (mod.key)}
+                {#each filteredItemMods as mod (mod.key)}
                   {@const selected = !!settings.items.selectedRareMods[mod.key]}
                   <div class="mod-row" class:on={selected}>
                     <label class="opt" class:on={selected}>
@@ -393,7 +434,7 @@
               </div>
               <input class="custom-input" bind:value={itemModFilter} placeholder={m.poe1regex_search_placeholder()} spellcheck="false" style="margin-top:6px" />
               <div class="pick-list pick-list-tall">
-                {#each Object.values(builder1.affixMap).filter((mod) => mod.baseType === settings.items.baseType && matches(mod.desc, itemModFilter)) as mod (mod.key)}
+                {#each filteredItemMods as mod (mod.key)}
                   {@const selected = !!settings.items.selectedMagicMods[mod.key]}
                   <label class="opt" class:on={selected}>
                     <input type="checkbox" checked={selected} onchange={(e) => (settings.items.selectedMagicMods[mod.key] = e.currentTarget.checked)} />

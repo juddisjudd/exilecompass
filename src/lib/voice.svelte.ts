@@ -198,6 +198,11 @@ export async function loadVoicePhrases(): Promise<VoicePhrase[]> {
 
 // ── Live listening ────────────────────────────────────────────────────────
 
+function clearHealthyTimer() {
+  if (_healthyTimer) clearTimeout(_healthyTimer);
+  _healthyTimer = undefined;
+}
+
 function cancelRestart() {
   if (_restartTimer) clearTimeout(_restartTimer);
   _restartTimer = undefined;
@@ -207,15 +212,20 @@ export async function startVoiceListening(): Promise<void> {
   _error = '';
   _stopRequested = false;
   cancelRestart();
+  clearHealthyTimer();
   try {
     await invoke('voice_start_listening', { deviceName: _selectedDevice, keywordsThreshold: keywordsThreshold() });
+    if (_stopRequested) {
+      await invoke('voice_stop_listening').catch(() => {});
+      _listening = false;
+      return;
+    }
     _listening = true;
   } catch (e) {
     _error = String(e);
     _listening = false;
     throw e;
   }
-  if (_healthyTimer) clearTimeout(_healthyTimer);
   _healthyTimer = setTimeout(() => { _restartAttempt = 0; }, RESTART_HEALTHY_MS);
   warmSystemVoice();
 }
@@ -223,6 +233,7 @@ export async function startVoiceListening(): Promise<void> {
 export async function stopVoiceListening(): Promise<void> {
   _stopRequested = true;
   cancelRestart();
+  clearHealthyTimer();
   await invoke('voice_stop_listening');
   _listening = false;
   resetMeter();
@@ -234,6 +245,7 @@ export async function stopVoiceListening(): Promise<void> {
  *  preference is still on, that gets a few spaced retries. */
 export function markVoiceListeningStopped(reason = '') {
   _listening = false;
+  clearHealthyTimer();
   resetMeter();
   if (!reason || _stopRequested) return;
   _error = reason;

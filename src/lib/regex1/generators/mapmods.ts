@@ -33,60 +33,58 @@ function distinct<T>(arr: T[]): T[] {
   return Array.from(new Set(arr));
 }
 
-function idToRegex(id: number, data: MapModsData): string | undefined {
-  return data.tokens.find((t) => t.id === id)?.regex;
-}
+const tokenMapCache = new WeakMap<MapModsData, Map<number, MapModsData['tokens'][number]>>();
+const sortedOptCache = new WeakMap<MapModsData, Array<{ ids: number[]; regex: string }>>();
 
-function optimizationSize(numberOfElements: number): number {
-  if (numberOfElements < 15) return 8;
-  if (numberOfElements < 18) return 7;
-  if (numberOfElements < 21) return 6;
-  if (numberOfElements < 28) return 5;
-  return 4;
-}
-
-function generateOptimizationKeys(arr: number[], maxLength: number): string[] {
-  const result: string[] = [];
-  const minLength = 2;
-  function combine(start: number, combination: number[]) {
-    if (combination.length >= minLength && combination.length <= maxLength) {
-      result.push(combination.join(':'));
-    }
-    for (let i = start; i < arr.length; i++) {
-      if (combination.length < maxLength) combine(i + 1, [...combination, arr[i]]);
-    }
+function getTokenMap(data: MapModsData): Map<number, MapModsData['tokens'][number]> {
+  let map = tokenMapCache.get(data);
+  if (!map) {
+    map = new Map(data.tokens.map((t) => [t.id, t]));
+    tokenMapCache.set(data, map);
   }
-  combine(0, []);
-  return result.sort((a, b) => b.length - a.length);
+  return map;
+}
+
+function getSortedOptEntries(data: MapModsData): Array<{ ids: number[]; regex: string }> {
+  let list = sortedOptCache.get(data);
+  if (!list) {
+    list = Object.values(data.optimizationTable).sort(
+      (a, b) => b.ids.length - a.ids.length || a.regex.length - b.regex.length,
+    );
+    sortedOptCache.set(data, list);
+  }
+  return list;
+}
+
+function idToRegex(id: number, data: MapModsData): string | undefined {
+  return getTokenMap(data).get(id)?.regex;
 }
 
 function optimizedRegexTokens(selectedIds: number[], data: MapModsData): string[] {
-  const maxLength = optimizationSize(selectedIds.length);
-  const optimizationKeys = generateOptimizationKeys([...selectedIds].sort((a, b) => a - b), maxLength);
+  const tokenMap = getTokenMap(data);
+  const remaining = new Set<number>(selectedIds.filter((id) => tokenMap.has(id)));
+  const optimizedRegex: string[] = [];
 
-  let optimizedRegex: string[] = [];
-  const unoptimizedIds = optimizationKeys.reduce((ids, key) => {
-    const entry = data.optimizationTable[key];
-    if (entry === undefined || !entry.ids.every((id) => ids.includes(id))) return ids;
-    optimizedRegex = optimizedRegex.concat(entry.regex);
-    return ids.filter((id) => !entry.ids.some((toRemove) => toRemove === id));
-  }, selectedIds);
+  if (remaining.size >= 2) {
+    for (const entry of getSortedOptEntries(data)) {
+      if (entry.ids.length > remaining.size) continue;
+      if (entry.ids.every((id) => remaining.has(id))) {
+        optimizedRegex.push(entry.regex);
+        for (const id of entry.ids) remaining.delete(id);
+        if (remaining.size < 2) break;
+      }
+    }
+  }
 
-  const unoptimizedTokens = unoptimizedIds
-    .map((tokenId) => data.tokens.find((t) => t.id === tokenId))
-    .filter((t): t is NonNullable<typeof t> => t !== undefined);
-
-  return distinct(optimizedRegex.concat(unoptimizedTokens.map((t) => t.regex)));
-}
-
-function optimizeRegexFromIds(selectedIds: number[], data: MapModsData): string[] {
-  const regexTokenIds = data.tokens.map((t) => t.id);
-  const existing = selectedIds.filter((id) => regexTokenIds.includes(id));
-  return optimizedRegexTokens(existing, data);
+  for (const id of remaining) {
+    const token = tokenMap.get(id);
+    if (token) optimizedRegex.push(token.regex);
+  }
+  return distinct(optimizedRegex);
 }
 
 function isNightmareId(id: number, data: MapModsData): boolean {
-  return data.tokens.find((t) => t.id === id)?.options.nm === true;
+  return getTokenMap(data).get(id)?.options.nm === true;
 }
 
 function getSelectedIds(settings: MapModsSettings, ids: number[], data: MapModsData): number[] {
@@ -94,9 +92,10 @@ function getSelectedIds(settings: MapModsSettings, ids: number[], data: MapModsD
 }
 
 function generateBadMods(settings: MapModsSettings, data: MapModsData): string {
-  if (settings.badIds.length === 0) return '';
-  const tokens = optimizeRegexFromIds(getSelectedIds(settings, settings.badIds, data), data);
-  return `"!${tokens.join('|')}"`;
+  const active = getSelectedIds(settings, settings.badIds, data);
+  if (active.length === 0) return '';
+  const tokens = optimizedRegexTokens(active, data);
+  return tokens.length > 0 ? `"!${tokens.join('|')}"` : '';
 }
 
 function onlyUnique(value: string, index: number, array: string[]): boolean {
@@ -109,6 +108,7 @@ function generateGoodMods(settings: MapModsSettings, data: MapModsData): string 
     .map((id) => idToRegex(id, data))
     .filter((e): e is string => e !== undefined)
     .filter(onlyUnique);
+  if (tokens.length === 0) return '';
 
   if (settings.allGoodMods) {
     return tokens.map((token) => (token.includes(' ') ? `"${token}"` : token)).join(' ');

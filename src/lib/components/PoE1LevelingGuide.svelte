@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import {
     levelingRoute,
@@ -92,15 +92,18 @@
     const activeId = levelingRoute.activeStepId;
     if (!activeId || !levelingRoute.config.autoProgress) return;
 
-    const owningSection = levelingRoute.sections.find((s) => s.steps.some((step) => step.id === activeId));
-    if (owningSection && !guideState.expandedSections.has(owningSection.id)) {
-      guideState.expandedSections.add(owningSection.id);
-      saveState();
-    }
+    untrack(() => {
+      const owningSection = levelingRoute.sections.find((s) => s.steps.some((step) => step.id === activeId));
+      if (owningSection && !guideState.expandedSections.has(owningSection.id)) {
+        guideState.expandedSections.add(owningSection.id);
+        saveState();
+      }
+    });
 
-    requestAnimationFrame(() => {
+    const rafId = requestAnimationFrame(() => {
       stepRefs[activeId]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
+    return () => cancelAnimationFrame(rafId);
   });
 
   function toggleStep(step: LevelingStep) {
@@ -351,48 +354,50 @@
               class:active-row={levelingRoute.config.autoProgress && isActiveStep}
               use:trackStepRef={step.id}
             >
-              <label class="guide-row-label">
+              <div class="guide-row-main">
                 {#if levelingRoute.config.autoProgress && edgeIndex !== null}
                   <button
                     type="button"
                     class="pos-marker"
-                    onclick={(e) => { e.preventDefault(); jumpToEdge(edgeIndex); }}
+                    onclick={() => jumpToEdge(edgeIndex)}
                     title={m.leveling_auto_progress_jump()}
                     aria-label={m.leveling_auto_progress_jump()}
                   >
                     {@render iconPosition(isActiveStep)}
                   </button>
                 {/if}
-                <input
-                  type="checkbox"
-                  checked={done}
-                  onchange={() => toggleStep(step)}
-                  class="ec-checkbox guide-row-checkbox"
-                />
-                {#if step.kind === 'gem'}
-                  <span class="guide-row-text">
-                    <span class="gem-dot" style="background: {step.colour}" aria-hidden="true"></span>
-                    <span class="frag-text">{step.rewardType === 'quest' ? m.leveling_gem_take() : m.leveling_gem_buy()}</span>
-                    <span class="gem-name">{step.name}</span>
-                    {#if step.count > 1}<span class="frag-level">x{step.count}</span>{/if}
-                    {#if step.cost}<span class="frag-cost">({step.cost})</span>{/if}
-                    {#if step.note}<span class="frag-npc">— {step.note}</span>{/if}
-                    <button
-                      class="frag-copy"
-                      type="button"
-                      onclick={(e) => { e.preventDefault(); copyText(step.name); }}
-                      title={m.leveling_copy()}
-                      aria-label={m.leveling_copy()}
-                    >
-                      {#if lastCopied === step.name}{@render iconCheck()}{:else}{@render iconCopy()}{/if}
-                    </button>
-                  </span>
-                {:else}
-                  <span class="guide-row-text">
-                    {#each step.parts as part}{@render renderPart(part)}{/each}
-                  </span>
-                {/if}
-              </label>
+                <label class="guide-row-label">
+                  <input
+                    type="checkbox"
+                    checked={done}
+                    onchange={() => toggleStep(step)}
+                    class="ec-checkbox guide-row-checkbox"
+                  />
+                  {#if step.kind === 'gem'}
+                    <span class="guide-row-text">
+                      <span class="gem-dot" style="background: {step.colour}" aria-hidden="true"></span>
+                      <span class="frag-text">{step.rewardType === 'quest' ? m.leveling_gem_take() : m.leveling_gem_buy()}</span>
+                      <span class="gem-name">{step.name}</span>
+                      {#if step.count > 1}<span class="frag-level">x{step.count}</span>{/if}
+                      {#if step.cost}<span class="frag-cost">({step.cost})</span>{/if}
+                      {#if step.note}<span class="frag-npc">— {step.note}</span>{/if}
+                      <button
+                        class="frag-copy"
+                        type="button"
+                        onclick={(e) => { e.preventDefault(); copyText(step.name); }}
+                        title={m.leveling_copy()}
+                        aria-label={m.leveling_copy()}
+                      >
+                        {#if lastCopied === step.name}{@render iconCheck()}{:else}{@render iconCopy()}{/if}
+                      </button>
+                    </span>
+                  {:else}
+                    <span class="guide-row-text">
+                      {#each step.parts as part}{@render renderPart(part)}{/each}
+                    </span>
+                  {/if}
+                </label>
+              </div>
 
               {#if step.kind === 'fragment' && step.subSteps.length > 0}
                 <div class="guide-row-notes">

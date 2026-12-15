@@ -14,7 +14,8 @@
   const mode = $derived(timerMode.current);
 
   function formatTime(ms: number, compact = false): string {
-    const totalCs = Math.floor(ms / 10);
+    const safe = Math.max(0, ms);
+    const totalCs = Math.floor(safe / 10);
     const cs = totalCs % 100;
     const totalSecs = Math.floor(totalCs / 100);
     const secs = totalSecs % 60;
@@ -37,6 +38,7 @@
   $effect(() => {
     const live = (mode === 'manual' && manualTimer.running) || (mode === 'campaign' && timer.running);
     if (!live) return;
+    nowMs = Date.now();
     const id = setInterval(() => { nowMs = Date.now(); }, mode === 'manual' ? 50 : 250);
     return () => clearInterval(id);
   });

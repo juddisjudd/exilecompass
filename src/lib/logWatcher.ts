@@ -23,7 +23,7 @@ export async function loadWatcherState(game: GameMode): Promise<LogWatcherState 
   } catch { return null; }
 }
 
-async function saveWatcherState(state: LogWatcherState, game: GameMode) {
+export async function saveWatcherState(state: LogWatcherState, game: GameMode) {
   await persistSet(logWatcherKey(game), JSON.stringify(state));
 }
 
@@ -323,8 +323,7 @@ export async function pollLog(
   logPath: string,
   state: LogWatcherState,
   collected: Set<string>,
-  areaRef: { current: string },
-  game: GameMode,
+  currentArea: string,
 ): Promise<{
   ids: string[];
   scenes: SceneEvent[];
@@ -332,17 +331,19 @@ export async function pollLog(
   areaIdEvents: AreaIdEvent[];
   dialogue: DialogueEvent[];
   levelUps: LevelUpEvent[];
+  nextArea: string;
+  shouldPersist: boolean;
   state: LogWatcherState;
 }> {
   const result = await invoke<{ lines: string[]; file_size: number; next_offset: number }>(
     'read_log_tail', { path: logPath, fromByte: state.offset }
   );
 
-  // Detect truncation (file was reset / replaced)
   const wasTruncated = result.file_size < state.offset;
   const newOffset = result.next_offset;
 
   const setupTime = new Date(state.setupTime);
+  const areaRef = { current: currentArea };
   const ids = extractNewRewardIds(result.lines, setupTime, collected, areaRef);
   const scenes = extractSceneEvents(result.lines);
   const areaId = extractAreaIdChange(result.lines);
@@ -352,12 +353,18 @@ export async function pollLog(
 
   const newState: LogWatcherState = { ...state, offset: newOffset };
   if (wasTruncated) {
-    // File was reset — update setup time so stale entries aren't processed
     newState.setupTime = new Date().toISOString();
   }
-  // persistSet rewrites the whole settings.json — only touch it when the
-  // offset actually moved, not on every idle 2 s tick.
-  if (wasTruncated || newOffset !== state.offset) await saveWatcherState(newState, game);
 
-  return { ids, scenes, areaId, areaIdEvents, dialogue, levelUps, state: newState };
+  return {
+    ids,
+    scenes,
+    areaId,
+    areaIdEvents,
+    dialogue,
+    levelUps,
+    nextArea: areaRef.current,
+    shouldPersist: wasTruncated || newOffset !== state.offset,
+    state: newState,
+  };
 }

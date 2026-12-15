@@ -15,9 +15,24 @@
 // can't freeze the overlay UI thread.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait};
+
+fn elevenlabs_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent("ExileCompass")
+                .timeout(Duration::from_secs(30))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
 
 // ── Output device selection ──────────────────────────────────────────────────
 //
@@ -37,7 +52,7 @@ pub(crate) fn claim_playback() -> u64 {
     PLAYBACK.fetch_add(1, Ordering::SeqCst) + 1
 }
 
-fn is_current(ticket: u64) -> bool {
+pub(crate) fn is_current(ticket: u64) -> bool {
     PLAYBACK.load(Ordering::SeqCst) == ticket
 }
 
@@ -284,14 +299,16 @@ fn speak_sapi_blocking(text: &str, device_name: &Option<String>, ticket: u64) ->
 
     let wav = reply_wav_path(ticket);
     let wav_s = wav.to_string_lossy().into_owned();
+    let safe_pico = if text.starts_with('-') { format!(" {text}") } else { text.to_string() };
     let renderers: [(&str, Vec<&str>); 3] = [
-        ("espeak-ng", vec!["-w", &wav_s, text]),
-        ("espeak", vec!["-w", &wav_s, text]),
-        ("pico2wave", vec!["-w", &wav_s, text]),
+        ("espeak-ng", vec!["-w", &wav_s, "--", text]),
+        ("espeak", vec!["-w", &wav_s, "--", text]),
+        ("pico2wave", vec!["-w", &wav_s, &safe_pico]),
     ];
     for (bin, args) in renderers.iter() {
         let rendered = matches!(Command::new(bin).args(args).output(), Ok(out) if out.status.success());
         if !rendered {
+            let _ = std::fs::remove_file(&wav);
             continue;
         }
         let bytes = std::fs::read(&wav).map_err(|e| e.to_string());
@@ -299,7 +316,7 @@ fn speak_sapi_blocking(text: &str, device_name: &Option<String>, ticket: u64) ->
         return play_bytes_blocking(bytes?, device_name, ticket);
     }
 
-    if let Ok(out) = Command::new("spd-say").args(["-w", text]).output() {
+    if let Ok(out) = Command::new("spd-say").args(["-w", "--", text]).output() {
         if out.status.success() {
             return Ok(());
         }
@@ -322,10 +339,7 @@ pub async fn tts_speak_elevenlabs(
         return Ok(Vec::new());
     }
     let url = format!("https://api.elevenlabs.io/v1/text-to-speech/{voice_id}");
-    let client = reqwest::Client::builder()
-        .user_agent("ExileCompass")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = elevenlabs_client()?;
     let body = serde_json::json!({
         "text": text,
         "model_id": "eleven_flash_v2_5",
@@ -380,10 +394,7 @@ pub struct ElevenLabsVoice {
 /// restriction, which is what this call returns.)
 #[tauri::command]
 pub async fn tts_list_elevenlabs_voices(api_key: String) -> Result<Vec<ElevenLabsVoice>, String> {
-    let client = reqwest::Client::builder()
-        .user_agent("ExileCompass")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = elevenlabs_client()?;
 
     let response = client
         .get("https://api.elevenlabs.io/v1/voices")
@@ -453,23 +464,31 @@ fn keychain_entry() -> Result<keyring::Entry, String> {
 }
 
 #[tauri::command]
-pub fn tts_set_elevenlabs_key_keychain(key: String) -> Result<(), String> {
-    keychain_entry()?.set_password(&key).map_err(|e| e.to_string())
+pub async fn tts_set_elevenlabs_key_keychain(key: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        keychain_entry()?.set_password(&key).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn tts_get_elevenlabs_key_keychain() -> Result<Option<String>, String> {
-    match keychain_entry()?.get_password() {
+pub async fn tts_get_elevenlabs_key_keychain() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| match keychain_entry()?.get_password() {
         Ok(password) => Ok(Some(password)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.to_string()),
-    }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn tts_delete_elevenlabs_key_keychain() -> Result<(), String> {
-    match keychain_entry()?.delete_credential() {
+pub async fn tts_delete_elevenlabs_key_keychain() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| match keychain_entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.to_string()),
-    }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

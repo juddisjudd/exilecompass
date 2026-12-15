@@ -158,7 +158,7 @@ impl VoiceState {
     }
 
     fn clear_control(&self, generation: u64) {
-        let mut guard = self.control.lock().unwrap();
+        let mut guard = self.control.lock().unwrap_or_else(|e| e.into_inner());
         if guard.as_ref().map(|(g, _)| *g == generation).unwrap_or(false) {
             *guard = None;
         }
@@ -241,7 +241,7 @@ fn default_input_name() -> Option<String> {
 
 #[tauri::command]
 pub fn voice_is_listening(state: State<'_, VoiceState>) -> bool {
-    state.control.lock().unwrap().is_some()
+    state.control.lock().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
 #[tauri::command]
@@ -251,14 +251,17 @@ pub async fn voice_start_listening(
     device_name: Option<String>,
     keywords_threshold: Option<f32>,
 ) -> Result<(), String> {
-    if state.control.lock().unwrap().is_some() {
-        return Ok(()); // already running
-    }
-    let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
-
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let (control_tx, control_rx) = mpsc::channel::<Control>();
-    *state.control.lock().unwrap() = Some((generation, control_tx.clone()));
+    let generation = {
+        let mut guard = state.control.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_some() {
+            return Ok(());
+        }
+        let gen = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        *guard = Some((gen, control_tx.clone()));
+        gen
+    };
     let app_handle = app.clone();
     std::thread::spawn(move || {
         run_listening_thread(app_handle, generation, device_name, keywords_threshold, ready_tx, control_tx, control_rx);
@@ -272,7 +275,7 @@ pub async fn voice_start_listening(
 
 #[tauri::command]
 pub fn voice_stop_listening(state: State<'_, VoiceState>) {
-    if let Some((_, tx)) = state.control.lock().unwrap().take() {
+    if let Some((_, tx)) = state.control.lock().unwrap_or_else(|e| e.into_inner()).take() {
         let _ = tx.send(Control::Stop);
     }
 }
@@ -335,6 +338,7 @@ fn run_listening_thread_inner(
     let started = Instant::now();
     let last_chunk_ms = Arc::new(AtomicU64::new(0));
 
+    let control_for_decode = control_tx.clone();
     let stream = build_capture_stream(
         &device_name,
         Capture {
@@ -350,9 +354,13 @@ fn run_listening_thread_inner(
     // Decode runs off the real-time audio callback thread.
     let app_for_decode = app.clone();
     let decode_thread = std::thread::spawn(move || {
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             decode_loop(kws, chunk_rx, app_for_decode, dropped);
-        }));
+        }))
+        .is_err()
+        {
+            let _ = control_for_decode.send(Control::Failed("Voice decoder crashed".to_string()));
+        }
     });
 
     let _ = ready_tx.send(Ok(()));
@@ -524,14 +532,20 @@ where
         if samples.is_empty() {
             return;
         }
-        last_chunk_ms.store(elapsed_ms(started), Ordering::Relaxed);
         let rms = agc.process(&mut samples);
         let resampled = resampler.process(&samples);
         if resampled.is_empty() {
             return;
         }
-        if chunk_tx.try_send(AudioChunk { samples: resampled, rms }).is_err() {
-            dropped.fetch_add(1, Ordering::Relaxed);
+        match chunk_tx.try_send(AudioChunk { samples: resampled, rms }) {
+            Ok(()) => {
+                last_chunk_ms.store(elapsed_ms(started), Ordering::Relaxed);
+            }
+            Err(mpsc::TrySendError::Full(_)) => {
+                last_chunk_ms.store(elapsed_ms(started), Ordering::Relaxed);
+                dropped.fetch_add(1, Ordering::Relaxed);
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => {}
         }
     };
     let error_callback = move |err: cpal::Error| {

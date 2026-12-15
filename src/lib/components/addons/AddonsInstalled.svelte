@@ -1,6 +1,6 @@
 <script lang="ts">
   import AddonGamesBadge from '#lib/components/addons/AddonGamesBadge.svelte';
-  import type { InstalledAddon } from '#lib/plugins/host.svelte.js';
+  import { addonsHost, type InstalledAddon } from '#lib/plugins/host.svelte.js';
 
   interface Props {
     addons: InstalledAddon[];
@@ -19,6 +19,7 @@
 {:else}
   <div class="list">
     {#each addons as addon (addon.id)}
+      {@const busy = addonsHost.isBusy(addon.id)}
       <article class="ec-panel card">
         <header class="head">
           <h3>{addon.name}</h3>
@@ -41,22 +42,22 @@
         {/if}
         <div class="actions">
           {#if addon.hasUpdate}
-            <button class="btn btn-primary" onclick={() => onUpdate(addon.id)} type="button">
-              Update to v{addon.updateVersion}
+            <button class="btn btn-primary" disabled={busy} onclick={() => onUpdate(addon.id)} type="button">
+              {busy ? 'Updating…' : `Update to v${addon.updateVersion}`}
             </button>
           {/if}
-          <button class="btn btn-ghost" onclick={() => onToggle(addon.id)} type="button">
+          <button class="btn btn-ghost" disabled={busy} onclick={() => onToggle(addon.id)} type="button">
             {addon.enabled ? 'Disable' : 'Enable'}
           </button>
           {#if addon.hasPanel}
-            <button class="btn btn-ghost" onclick={() => onTogglePin(addon.id)} type="button" disabled={!addon.enabled}>
+            <button class="btn btn-ghost" onclick={() => onTogglePin(addon.id)} type="button" disabled={busy || !addon.enabled}>
               {addon.pinned ? 'Unpin' : 'Pin to tabs'}
             </button>
-            <button class="btn btn-ghost" onclick={() => onOpenPanel(addon.id)} type="button" disabled={!addon.enabled}>
+            <button class="btn btn-ghost" onclick={() => onOpenPanel(addon.id)} type="button" disabled={busy || !addon.enabled}>
               Open
             </button>
           {/if}
-          <button class="btn btn-danger" onclick={() => onUninstall(addon.id)} type="button">Uninstall</button>
+          <button class="btn btn-danger" disabled={busy} onclick={() => onUninstall(addon.id)} type="button">Uninstall</button>
         </div>
       </article>
     {/each}

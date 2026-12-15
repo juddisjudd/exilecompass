@@ -18,9 +18,12 @@ export function loadSkillTree(version: string): Promise<LoadedTree | null> {
   if (!cached) {
     const loader = TREE_JSON[`./tree/${version}.json`];
     cached = loader
-      ? loader().then((mod) =>
-          assembleTree(version, (mod as { default: SkillTree.Data }).default),
-        )
+      ? loader()
+          .then((mod) => assembleTree(version, (mod as { default: SkillTree.Data }).default))
+          .catch((e) => {
+            treeCache.delete(version);
+            throw e;
+          })
       : Promise.resolve(null);
     treeCache.set(version, cached);
   }

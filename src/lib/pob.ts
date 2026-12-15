@@ -125,21 +125,24 @@ export const RARITY_COLOR: Record<string, string> = {
 // ── Decompression ──────────────────────────────────────────────────────────────
 
 export async function zlibInflate(code: string): Promise<string> {
-  const b64    = code.replace(/-/g, '+').replace(/_/g, '/');
+  const b64    = code.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
   const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
   const bytes  = Uint8Array.from(atob(padded), c => c.charCodeAt(0));
 
   const ds     = new DecompressionStream('deflate');
   const writer = ds.writable.getWriter();
   const reader = ds.readable.getReader();
-  writer.write(bytes);
-  writer.close();
+  const writeDone = writer.write(bytes).then(() => writer.close()).catch(() => {});
 
   const chunks: Uint8Array[] = [];
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value!);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value!);
+    }
+  } finally {
+    await writeDone;
   }
 
   const total = chunks.reduce((n, c) => n + c.length, 0);

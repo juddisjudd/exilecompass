@@ -11,8 +11,11 @@ function addExpression(str: string, textToAdd: string | undefined): string {
 }
 
 function levelRegex(start: number, end: number): string {
+  if (!Number.isFinite(start)) start = 0;
+  if (!Number.isFinite(end)) end = 0;
   if (end === 0) end = 5;
   if (start === 0) start = 1;
+  if (start > end) return '';
   if (start <= 1 && end >= 5) return '';
   const prefix = '.*';
   if (start === end) return `${prefix}${start}`;
@@ -33,12 +36,12 @@ function generateContractResultStr(data: HeistData, contractLevels: HeistSetting
 }
 
 function targetValueRegex(data: HeistData, value: number): string {
-  if (value === 0) return '';
+  if (!Number.isFinite(value) || value <= 0) return '';
   const matches = Object.values(data.heistTargetValues)
     .filter((v) => v.coinValue > value)
     .map((v) => v.matchSafe)
     .join('|');
-  return `t:.*(${matches})`;
+  return matches ? `t:.*(${matches})` : '';
 }
 
 export function generateHeistRegex(data: HeistData, settings: HeistSettings): string {

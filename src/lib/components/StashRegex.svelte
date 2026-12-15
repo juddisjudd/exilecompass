@@ -64,8 +64,20 @@
 
   const assembled = $derived(builder.result);
   const charCount = $derived(assembled.length);
-  const charOver = $derived(charCount >= 250);
+  const charOver = $derived(charCount > 250);
   const charWarn = $derived(charCount >= 200 && !charOver);
+  const LIST_CAP = 120;
+
+  const flatItemBases = $derived(
+    (builder.itemBasetypes ?? []).flatMap((b) =>
+      b.items.map((item) => ({ baseType: b.name, item, search: `${b.name} ${item}`.toLowerCase() })),
+    ),
+  );
+  const filteredItemBases = $derived.by(() => {
+    const q = itemBaseFilter.trim().toLowerCase();
+    return q ? flatItemBases.filter((e) => e.search.includes(q)) : flatItemBases;
+  });
+  const visibleItemBases = $derived(filteredItemBases.slice(0, LIST_CAP));
 
   // Reset the affix filter when switching categories.
   let lastCat: Category = builder.category;
@@ -535,7 +547,7 @@
         <p class="group-label">Item base</p>
         <input class="custom-input" bind:value={itemBaseFilter} placeholder="Search item base…" spellcheck="false" />
         <div class="item-list">
-          {#each bases.flatMap((b) => b.items.map((item) => ({ baseType: b.name, item }))).filter((e) => matchesText(`${e.baseType} ${e.item}`, itemBaseFilter)) as e (e.baseType + '::' + e.item)}
+          {#each visibleItemBases as e (e.baseType + '::' + e.item)}
             <button
               type="button"
               class="item-row"
@@ -543,6 +555,9 @@
               onclick={() => (s.base = { baseType: e.baseType, item: e.item })}
             >{e.item} <span class="item-sub">— {e.baseType}</span></button>
           {/each}
+          {#if filteredItemBases.length > LIST_CAP}
+            <span class="empty-hint">Showing {LIST_CAP} of {filteredItemBases.length} — type to filter</span>
+          {/if}
         </div>
       </div>
 
@@ -585,7 +600,7 @@
                         </div>
                       {/if}
                       <div class="item-tiers">
-                        {#each [...mod.affixes].reverse() as a, i (a.name)}
+                        {#each [...mod.affixes].reverse() as a, i (`${i}:${a.name}`)}
                           <span><b>T{i + 1}</b> {a.name}</span>
                         {/each}
                       </div>

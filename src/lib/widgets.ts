@@ -46,8 +46,8 @@ export async function openWidget(id: string): Promise<void> {
   await invoke('create_widget_window', {
     label,
     widget: id,
-    x: saved?.x ?? null,
-    y: saved?.y ?? null,
+    x: saved ? Math.round(saved.x) : null,
+    y: saved ? Math.round(saved.y) : null,
   });
 }
 

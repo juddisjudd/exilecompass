@@ -31,7 +31,10 @@ export function loadGameMode(): Promise<void> {
 			_mode = raw;
 			await setActiveGame(_mode);
 		}
-	})();
+	})().catch((e) => {
+		_loadPromise = null;
+		throw e;
+	});
 	return _loadPromise;
 }
 

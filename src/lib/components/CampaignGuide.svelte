@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { CAMPAIGN_DATA } from '#lib/campaign.js';
   import { m } from '#lib/paraglide/messages.js';
@@ -165,19 +165,24 @@
     const activeZoneId = campaignAutoProgress.activeZoneId;
     if (!activeZoneId || !campaignAutoProgress.enabled) return;
 
-    const owningAct = CAMPAIGN_DATA.find((a) => a.zones.some((z) => z.id === activeZoneId));
-    if (owningAct && !guideState.expandedActs.has(owningAct.number)) {
-      guideState.expandedActs.add(owningAct.number);
-      saveState();
-    }
-    if (!guideState.expandedZones.has(activeZoneId)) {
-      guideState.expandedZones.add(activeZoneId);
-      saveState();
-    }
+    untrack(() => {
+      const owningAct = CAMPAIGN_DATA.find((a) => a.zones.some((z) => z.id === activeZoneId));
+      let changed = false;
+      if (owningAct && !guideState.expandedActs.has(owningAct.number)) {
+        guideState.expandedActs.add(owningAct.number);
+        changed = true;
+      }
+      if (!guideState.expandedZones.has(activeZoneId)) {
+        guideState.expandedZones.add(activeZoneId);
+        changed = true;
+      }
+      if (changed) saveState();
+    });
 
-    requestAnimationFrame(() => {
+    const rafId = requestAnimationFrame(() => {
       zoneRefs[activeZoneId]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
+    return () => cancelAnimationFrame(rafId);
   });
 </script>
 
@@ -371,34 +376,36 @@
                       class:league={obj.league}
                       class:active-row={campaignAutoProgress.enabled && isActiveObjective}
                     >
-                      <label class="guide-row-label">
+                      <div class="guide-row-main">
                         {#if campaignAutoProgress.enabled && objEdgeIndex !== null}
                           <button
                             type="button"
                             class="pos-marker"
-                            onclick={(e) => { e.preventDefault(); jumpToEdge(objEdgeIndex); }}
+                            onclick={() => jumpToEdge(objEdgeIndex)}
                             title={m.campaign_auto_progress_jump_objective()}
                             aria-label={m.campaign_auto_progress_jump_objective()}
                           >
                             {@render iconPosition(isActiveObjective)}
                           </button>
                         {/if}
-                        <input
-                          type="checkbox"
-                          checked={done}
-                          onchange={() => toggleObjective(obj.id)}
-                          class="ec-checkbox guide-row-checkbox"
-                        />
-                        <span class="guide-row-text">{trObjective(obj.id, obj.text)}</span>
-                        {#if obj.league}
-                          <span class="tag tag-league" title={m.campaign_league_badge_title()}>{m.campaign_league_badge()}</span>
-                        {:else if obj.optional}
-                          <span class="tag tag-optional">{m.campaign_optional_badge()}</span>
-                        {/if}
-                        {#if obj.reward}
-                          <span class="tag tag-reward">{trObjectiveReward(obj.id, obj.reward)}</span>
-                        {/if}
-                      </label>
+                        <label class="guide-row-label">
+                          <input
+                            type="checkbox"
+                            checked={done}
+                            onchange={() => toggleObjective(obj.id)}
+                            class="ec-checkbox guide-row-checkbox"
+                          />
+                          <span class="guide-row-text">{trObjective(obj.id, obj.text)}</span>
+                          {#if obj.league}
+                            <span class="tag tag-league" title={m.campaign_league_badge_title()}>{m.campaign_league_badge()}</span>
+                          {:else if obj.optional}
+                            <span class="tag tag-optional">{m.campaign_optional_badge()}</span>
+                          {/if}
+                          {#if obj.reward}
+                            <span class="tag tag-reward">{trObjectiveReward(obj.id, obj.reward)}</span>
+                          {/if}
+                        </label>
+                      </div>
 
                       {#if obj.notes && obj.notes.length > 0}
                         <div class="guide-row-notes">

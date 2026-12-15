@@ -116,7 +116,7 @@ let _ordered: { id: string; kind: 'fragment' | 'gem'; gemId?: string }[] = [];
 // rendered step corresponds to edges[i], so the UI can show/scroll to it.
 // Entirely separate from completion state (poe1LevelingProgress/poe1GemProgress).
 let _edges: string[] = [];
-let _edgeSteps: (string | null)[] = [];
+let _edgeSteps = $state.raw<(string | null)[]>([]);
 let _activeEdgeIndex = $state(0);
 
 // Scoped per active PoB build (see poe1Pob.ts's build store), same reasoning
@@ -136,7 +136,8 @@ export function switchActiveEdgeScope(buildId: string | null) {
   _edgeKey = edgeKeyFor(buildId);
   try {
     const raw = window.localStorage.getItem(_edgeKey);
-    _activeEdgeIndex = raw ? (JSON.parse(raw).activeEdgeIndex ?? 0) : 0;
+    const loaded = raw ? (JSON.parse(raw).activeEdgeIndex ?? 0) : 0;
+    _activeEdgeIndex = _edges.length > 0 ? Math.min(Math.max(0, loaded), _edges.length - 1) : Math.max(0, loaded);
   } catch {
     _activeEdgeIndex = 0;
   }
@@ -248,7 +249,12 @@ function loadVendor() {
   vendorPromise ??= Promise.all([
     import('./leveling/vendor/index.js'),
     import('./leveling/routeSources.js'),
-  ]).then(([vendor, src]) => ({ vendor, sources: src.ROUTE_SOURCES }));
+  ])
+    .then(([vendor, src]) => ({ vendor, sources: src.ROUTE_SOURCES }))
+    .catch((e) => {
+      vendorPromise = null;
+      throw e;
+    });
   return vendorPromise;
 }
 

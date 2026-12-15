@@ -33,12 +33,22 @@
 
   const updateCount = $derived(addonsHost.installed.filter((addon) => addon.hasUpdate).length);
 
+  let nowTick = $state(Date.now());
+  $effect(() => {
+    if (!addonsHost.registryFetchedAt) return;
+    nowTick = Date.now();
+    const id = setInterval(() => {
+      nowTick = Date.now();
+    }, 30_000);
+    return () => clearInterval(id);
+  });
+
   // Registry freshness is worth stating: without it, a Refresh button that
   // returns the same list looks like it did nothing.
   const lastChecked = $derived.by(() => {
     const at = addonsHost.registryFetchedAt;
     if (!at) return 'not checked yet';
-    const minutes = Math.round((Date.now() - at) / 60000);
+    const minutes = Math.round((nowTick - at) / 60000);
     if (minutes < 1) return 'checked just now';
     if (minutes < 60) return `checked ${minutes} min ago`;
     return `checked ${Math.round(minutes / 60)} h ago`;

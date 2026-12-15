@@ -15,24 +15,31 @@
 // rate limits land on the player's IP/account, not on the site's server.
 
 use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const CLIENT_ID: &str = "exilecompass-app";
 const KEYCHAIN_SERVICE: &str = "exilecompass-account";
 const KEYCHAIN_ACCOUNT: &str = "site-session";
+const POE_API_MAX_BYTES: usize = 16 * 1024 * 1024;
 
 fn site_base() -> String {
     std::env::var("EXILECOMPASS_SITE_URL")
         .unwrap_or_else(|_| "https://exilecompass.com".to_string())
 }
 
-fn http_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .user_agent(format!("ExileCompass/{}", env!("CARGO_PKG_VERSION")))
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())
+fn http_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(format!("ExileCompass/{}", env!("CARGO_PKG_VERSION")))
+                .timeout(std::time::Duration::from_secs(15))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 fn keychain_entry() -> Result<keyring::Entry, String> {
@@ -114,7 +121,8 @@ pub async fn account_poll_link(device_code: String) -> Result<PollResult, String
 
     if let Some(token) = body.get("access_token").and_then(|v| v.as_str()) {
         store_session_token(token)?;
-        let name = fetch_session_name(&client, token).await;
+        clear_poe_access_cache();
+        let name = fetch_session_name(client, token).await;
         return Ok(PollResult { status: "linked".to_string(), name });
     }
 
@@ -181,20 +189,31 @@ pub async fn account_status() -> Result<AccountStatus, String> {
         .send()
         .await
         .map_err(|e| format!("Network error contacting exilecompass.com: {e}"))?;
-    let session: serde_json::Value = response.json().await.unwrap_or(serde_json::Value::Null);
+    let status = response.status();
+    if status.as_u16() == 401 {
+        let _ = clear_session_token();
+        clear_poe_access_cache();
+        return Ok(NOT_LINKED);
+    }
+    if !status.is_success() {
+        return Err(format!("exilecompass.com returned HTTP {status} checking session"));
+    }
+    let session: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| format!("Invalid session response from exilecompass.com: {e}"))?;
     let name = session
         .get("user")
         .and_then(|u| u.get("name"))
         .and_then(|n| n.as_str())
         .map(str::to_string);
     if name.is_none() {
-        // The session was revoked or expired server-side; the stale token is
-        // useless, so drop it and present as signed out.
         let _ = clear_session_token();
+        clear_poe_access_cache();
         return Ok(NOT_LINKED);
     }
 
-    let poe = poe_token_raw(&client, &token).await.unwrap_or(serde_json::Value::Null);
+    let poe = poe_token_raw(client, &token).await.unwrap_or(serde_json::Value::Null);
     Ok(AccountStatus {
         linked: true,
         name,
@@ -218,6 +237,7 @@ pub async fn account_unlink() -> Result<(), String> {
                 .await;
         }
     }
+    clear_poe_access_cache();
     clear_session_token()
 }
 
@@ -258,7 +278,7 @@ pub async fn account_poe_token() -> Result<PoeTokenInfo, String> {
         return Err("Not signed in to ExileCompass".to_string());
     };
     let client = http_client()?;
-    let body = poe_token_raw(&client, &token).await?;
+    let body = poe_token_raw(client, &token).await?;
     Ok(PoeTokenInfo {
         linked: body.get("linked").and_then(|v| v.as_bool()).unwrap_or(false),
         expired: body.get("expired").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -296,6 +316,10 @@ const POE_ACCESS_CACHE_SECS: u64 = 6 * 60 * 60;
 
 static POE_ACCESS: Mutex<Option<CachedPoeAccess>> = Mutex::new(None);
 
+fn clear_poe_access_cache() {
+    *POE_ACCESS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 fn now_epoch() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -305,7 +329,7 @@ fn now_epoch() -> u64 {
 
 async fn poe_access(force_refresh: bool) -> Result<(String, String), String> {
     if !force_refresh {
-        if let Some(cached) = POE_ACCESS.lock().unwrap().as_ref() {
+        if let Some(cached) = POE_ACCESS.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             if cached.fetched_epoch + POE_ACCESS_CACHE_SECS > now_epoch() {
                 return Ok((cached.access_token.clone(), cached.user_agent.clone()));
             }
@@ -313,17 +337,28 @@ async fn poe_access(force_refresh: bool) -> Result<(String, String), String> {
     }
 
     let Some(session) = load_session_token()? else {
+        clear_poe_access_cache();
         return Err("not_linked: sign in to ExileCompass under Settings → Account".to_string());
     };
     let client = http_client()?;
-    let body = poe_token_raw(&client, &session).await?;
+    let body = match poe_token_raw(client, &session).await {
+        Ok(b) => b,
+        Err(e) => {
+            if force_refresh {
+                clear_poe_access_cache();
+            }
+            return Err(e);
+        }
+    };
     if body.get("expired").and_then(|v| v.as_bool()).unwrap_or(false) {
+        clear_poe_access_cache();
         return Err(
             "poe_expired: reconnect your Path of Exile account at exilecompass.com/settings"
                 .to_string(),
         );
     }
     let Some(access_token) = body.get("accessToken").and_then(|v| v.as_str()) else {
+        clear_poe_access_cache();
         return Err(
             "poe_not_linked: connect your Path of Exile account at exilecompass.com/settings"
                 .to_string(),
@@ -334,7 +369,7 @@ async fn poe_access(force_refresh: bool) -> Result<(String, String), String> {
         .and_then(|v| v.as_str())
         .unwrap_or("OAuth exilecompass/1.0.0 (contact: https://exilecompass.com)")
         .to_string();
-    *POE_ACCESS.lock().unwrap() = Some(CachedPoeAccess {
+    *POE_ACCESS.lock().unwrap_or_else(|e| e.into_inner()) = Some(CachedPoeAccess {
         access_token: access_token.to_string(),
         user_agent: user_agent.clone(),
         fetched_epoch: now_epoch(),
@@ -386,7 +421,8 @@ async fn poe_api_get(url: reqwest::Url) -> Result<PoeApiResponse, String> {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse().ok())
             .filter(|_| status == 429);
-        let body = response.text().await.map_err(|e| e.to_string())?;
+        let bytes = crate::read_body_capped(response, POE_API_MAX_BYTES, "PoE API response too large").await?;
+        let body = String::from_utf8_lossy(&bytes).into_owned();
         return Ok(PoeApiResponse { status, body, retry_after });
     }
     Err("api.pathofexile.com rejected the access token twice".to_string())

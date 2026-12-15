@@ -13,7 +13,10 @@ import { appendResultExtras, type BeastSettings } from '../settings';
 export function generateBeastRegex(beasts: BeastEntry[], settings: BeastSettings): string {
   const byName = new Map(beasts.map((b) => [b.beast, b]));
   const regex = settings.selected
-    .map((name) => byName.get(name)?.regex)
+    .map((name) => {
+      const b = byName.get(name);
+      return b && (settings.includeHarvest || !b.harvest) ? b.regex : undefined;
+    })
     .filter((r): r is string => !!r)
     .join('|');
   const base = regex ? `"${regex}"` : '';

@@ -33,6 +33,7 @@ type LinkPhase = 'idle' | 'waiting' | 'denied' | 'expired';
 const state = $state({
   status: null as AccountStatus | null,
   loading: false,
+  linking: false,
   linkPhase: 'idle' as LinkPhase,
   userCode: '',
   verificationUrl: '',
@@ -55,24 +56,35 @@ async function refresh(): Promise<void> {
 }
 
 async function beginLink(): Promise<void> {
+  if (state.linking) return;
+  state.linking = true;
   state.error = '';
   state.linkPhase = 'idle';
   const generation = ++pollGeneration;
   try {
     const code = await invoke<DeviceCodeResponse>('account_begin_link');
+    if (generation !== pollGeneration) return;
     state.userCode = code.user_code;
     state.verificationUrl = code.verification_uri_complete ?? code.verification_uri;
     state.linkPhase = 'waiting';
     void openUrl(state.verificationUrl).catch(() => {});
-    void poll(code.device_code, (code.interval ?? 5) * 1000, generation);
+    const expiresAt = Date.now() + (code.expires_in ?? 600) * 1000;
+    void poll(code.device_code, (code.interval ?? 5) * 1000, generation, expiresAt);
   } catch (e) {
-    state.error = String(e);
+    if (generation === pollGeneration) state.error = String(e);
+  } finally {
+    if (generation === pollGeneration) state.linking = false;
   }
 }
 
-async function poll(deviceCode: string, intervalMs: number, generation: number): Promise<void> {
+async function poll(deviceCode: string, intervalMs: number, generation: number, expiresAt: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, intervalMs));
   if (generation !== pollGeneration) return;
+  if (Date.now() >= expiresAt) {
+    state.linkPhase = 'expired';
+    state.userCode = '';
+    return;
+  }
   try {
     const result = await invoke<PollResult>('account_poll_link', { deviceCode });
     if (generation !== pollGeneration) return;
@@ -93,25 +105,29 @@ async function poll(deviceCode: string, intervalMs: number, generation: number):
     if (generation !== pollGeneration) return;
     state.error = String(e);
   }
-  void poll(deviceCode, intervalMs, generation);
+  void poll(deviceCode, intervalMs, generation, expiresAt);
 }
 
 function cancelLink(): void {
   pollGeneration += 1;
+  state.linking = false;
   state.linkPhase = 'idle';
   state.userCode = '';
 }
 
 async function unlink(): Promise<void> {
   pollGeneration += 1;
+  state.linking = false;
+  let unlinkErr = '';
   try {
     await invoke('account_unlink');
   } catch (e) {
-    state.error = String(e);
+    unlinkErr = String(e);
   }
   state.linkPhase = 'idle';
   state.userCode = '';
   await refresh();
+  if (unlinkErr) state.error = unlinkErr;
 }
 
 function openVerification(): void {
@@ -128,6 +144,9 @@ export const account = {
   },
   get loading() {
     return state.loading;
+  },
+  get linking() {
+    return state.linking;
   },
   get linkPhase() {
     return state.linkPhase;

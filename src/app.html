@@ -63,11 +63,13 @@
 				}
 
 				window.addEventListener('error', function (ev) {
+					if (document.querySelector('.app-shell')) return;
 					var detail = ev && ev.message ? ev.message : 'Unknown script error';
 					showFallback('Frontend startup failed.\n\n' + detail + '\n\nRun from terminal and share output.');
 				});
 
 				window.addEventListener('unhandledrejection', function (ev) {
+					if (document.querySelector('.app-shell')) return;
 					var reason = ev && ev.reason ? String(ev.reason) : 'Unknown async error';
 					showFallback('Frontend startup failed (async).\n\n' + reason + '\n\nRun from terminal and share output.');
 				});

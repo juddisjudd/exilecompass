@@ -63,7 +63,7 @@ export class CampaignRunTimer {
   #key: string;
   #legacyKey: string;
   #defs: ReadonlyArray<SegmentDef>;
-  #loaded = false;
+  #loadPromise: Promise<void> | null = null;
 
   constructor(key: string, legacyKey: string, defs: ReadonlyArray<SegmentDef>) {
     this.#key = key;
@@ -89,21 +89,22 @@ export class CampaignRunTimer {
     return (seg.end ?? this.elapsedAt(now)) - seg.start;
   }
 
-  async load() {
-    if (this.#loaded) return;
-    this.#loaded = true;
-    try {
-      const raw = await persistGet(this.#key);
-      if (raw) {
-        this.#restore(JSON.parse(raw) as PersistShape);
-        return;
-      }
-      const legacy = await persistGet(this.#legacyKey);
-      if (!legacy) return;
-      const migrated = fromLegacy(JSON.parse(legacy) as LegacyShape);
-      if (migrated && this.#restore(migrated)) this.#save();
-      void persistRemove(this.#legacyKey);
-    } catch { /* ignore corrupt state */ }
+  load(): Promise<void> {
+    this.#loadPromise ??= (async () => {
+      try {
+        const raw = await persistGet(this.#key);
+        if (raw) {
+          this.#restore(JSON.parse(raw) as PersistShape);
+          return;
+        }
+        const legacy = await persistGet(this.#legacyKey);
+        if (!legacy) return;
+        const migrated = fromLegacy(JSON.parse(legacy) as LegacyShape);
+        if (migrated && this.#restore(migrated)) this.#save();
+        void persistRemove(this.#legacyKey);
+      } catch { /* ignore corrupt state */ }
+    })();
+    return this.#loadPromise;
   }
 
   start() {

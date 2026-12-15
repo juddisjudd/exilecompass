@@ -80,6 +80,9 @@ export function comboToChord(combo: string): TriggerChord | null {
   const parts = normalized.split('+');
   const key = parts[parts.length - 1];
   const modifiers = new Set(parts.slice(0, -1));
+  if (modifiers.has('Meta')) {
+    return null;
+  }
 
   const vk = keyTokenToVk(key);
   if (vk === null) {

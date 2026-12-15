@@ -1,3 +1,8 @@
+<script module lang="ts">
+  // Cache parsed ~5,800-node SVG elements by version so reopening the Tree tab avoids re-parsing 500 KB of XML.
+  const parsedSvgCache = new Map<string, SVGSVGElement>();
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { m } from '#lib/paraglide/messages.js';
@@ -18,35 +23,71 @@
   const STYLE_ID = 'passive-tree-svg';
 
   let container = $state<HTMLDivElement>();
-  let loaded = $state<LoadedTree | null>(null);
-  let urlTrees = $state<UrlTreeData[]>([]);
+  let loaded = $state.raw<LoadedTree | null>(null);
+  let urlTrees = $state.raw<UrlTreeData[]>([]);
   let status = $state<'loading' | 'ready' | 'no-build' | 'unsupported' | 'error'>('loading');
   let unsupportedVersion = $state('');
   let errorMsg = $state('');
 
-  // Pan/zoom via the svg viewBox (world coordinates) — vectors re-render
-  // crisp at every zoom level, unlike CSS-transforming the huge svg element
-  // (which rasterizes it once at capped resolution and scales the bitmap).
-  let view = $state({ x: 0, y: 0, w: 10000, h: 10000 });
+  let view = { x: 0, y: 0, w: 10000, h: 10000 };
   let svgEl: SVGSVGElement | null = null;
+  let viewRafId: number | null = null;
   let dragging = false;
+  let dragRect: DOMRect | null = null;
   let lastX = 0;
   let lastY = 0;
 
-  // Zoom limits in world units (full tree is ~25k wide).
   const MIN_VIEW_W = 1500;
   const MAX_VIEW_W = 40000;
 
-  $effect(() => {
-    // Re-apply the viewBox whenever the view changes; the svg element is
-    // (re)created by {@html} when a tree loads.
-    const vb = `${view.x} ${view.y} ${view.w} ${view.h}`;
+  function applyViewNow() {
+    viewRafId = null;
     if (!svgEl && container) svgEl = container.querySelector('svg');
-    svgEl?.setAttribute('viewBox', vb);
-  });
+    svgEl?.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+  }
+
+  function scheduleViewApply() {
+    if (viewRafId !== null) return;
+    viewRafId = requestAnimationFrame(applyViewNow);
+  }
+
+  function mountTreeSvg(host: HTMLDivElement, tree: LoadedTree) {
+    const attach = (t: LoadedTree) => {
+      let el = parsedSvgCache.get(t.version);
+      if (!el) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = t.svg;
+        const parsed = tmp.querySelector('svg');
+        if (parsed) {
+          parsedSvgCache.set(t.version, parsed);
+          el = parsed;
+        }
+      }
+      host.replaceChildren();
+      if (el) {
+        host.appendChild(el);
+        svgEl = el;
+        applyViewNow();
+      }
+    };
+    attach(tree);
+    return {
+      update(next: LoadedTree) {
+        attach(next);
+      },
+      destroy() {
+        host.replaceChildren();
+        svgEl = null;
+      },
+    };
+  }
 
   // Hover tooltip
   let tip = $state<{ x: number; y: number; title: string; stats: string[] } | null>(null);
+  let lastTipNodeId = '';
+  let tipRafId: number | null = null;
+  let pendingTipPos: { x: number; y: number } | null = null;
+  let hoverRect: DOMRect | null = null;
 
   const currentDelta = $derived.by(() => {
     if (!loaded || urlTrees.length === 0) return null;
@@ -64,6 +105,10 @@
 
   onMount(() => {
     void init();
+    return () => {
+      if (viewRafId !== null) cancelAnimationFrame(viewRafId);
+      if (tipRafId !== null) cancelAnimationFrame(tipRafId);
+    };
   });
 
   async function init() {
@@ -139,6 +184,7 @@
       width = newW;
     }
     view = { x, y, w: width, h: height };
+    applyViewNow();
   }
 
   function step(dir: -1 | 1) {
@@ -156,17 +202,19 @@
     void poe1ViewState.treeSpecIndex;
     if (status !== 'ready') return;
     tip = null;
-    requestAnimationFrame(focusDelta);
+    lastTipNodeId = '';
+    const rafId = requestAnimationFrame(focusDelta);
+    return () => cancelAnimationFrame(rafId);
   });
 
   function onWheel(e: WheelEvent) {
     e.preventDefault();
     if (!container) return;
-    const factor = Math.pow(1.1, -e.deltaY / 100); // >1 zooms in
+    const factor = Math.pow(1.1, -e.deltaY / 100);
     const nextW = Math.min(MAX_VIEW_W, Math.max(MIN_VIEW_W, view.w / factor));
-    const applied = view.w / nextW; // actual factor after clamping
+    const applied = view.w / nextW;
     const rect = container.getBoundingClientRect();
-    // Cursor position in world coords stays fixed while zooming.
+    hoverRect = rect;
     const px = view.x + ((e.clientX - rect.left) / rect.width) * view.w;
     const py = view.y + ((e.clientY - rect.top) / rect.height) * view.h;
     const nextH = view.h / applied;
@@ -176,10 +224,12 @@
       w: nextW,
       h: nextH,
     };
+    scheduleViewApply();
   }
 
   function onPointerDown(e: PointerEvent) {
     dragging = true;
+    dragRect = container?.getBoundingClientRect() ?? null;
     lastX = e.clientX;
     lastY = e.clientY;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -191,18 +241,17 @@
       return;
     }
     if (!container) return;
-    const rect = container.getBoundingClientRect();
-    view = {
-      ...view,
-      x: view.x - ((e.clientX - lastX) / rect.width) * view.w,
-      y: view.y - ((e.clientY - lastY) / rect.height) * view.h,
-    };
+    const rect = dragRect ?? container.getBoundingClientRect();
+    view.x -= ((e.clientX - lastX) / rect.width) * view.w;
+    view.y -= ((e.clientY - lastY) / rect.height) * view.h;
     lastX = e.clientX;
     lastY = e.clientY;
+    scheduleViewApply();
   }
 
   function onPointerUp() {
     dragging = false;
+    dragRect = null;
   }
 
   /** Event-delegated node tooltip: circles carry id="n<nodeId>". */
@@ -210,29 +259,42 @@
     const target = e.target as Element | null;
     const idAttr = target?.id ?? '';
     if (!loaded || !idAttr.startsWith('n') || target?.tagName !== 'circle') {
-      tip = null;
+      if (tip) tip = null;
+      lastTipNodeId = '';
       return;
     }
     const nodeId = idAttr.slice(1);
+    const rect = hoverRect ?? container!.getBoundingClientRect();
+    hoverRect = rect;
+    const x = e.clientX - rect.left + 12;
+    const y = e.clientY - rect.top + 12;
+    if (nodeId === lastTipNodeId && tip) {
+      pendingTipPos = { x, y };
+      if (tipRafId === null) {
+        tipRafId = requestAnimationFrame(() => {
+          tipRafId = null;
+          if (pendingTipPos && tip) {
+            tip = { ...tip, x: pendingTipPos.x, y: pendingTipPos.y };
+          }
+          pendingTipPos = null;
+        });
+      }
+      return;
+    }
     const node = loaded.nodeLookup[nodeId];
     if (!node) {
       tip = null;
+      lastTipNodeId = '';
       return;
     }
-    const rect = container!.getBoundingClientRect();
     let stats = node.stats ?? [];
-    // Mastery nodes show the selected effect's stats when known.
     const effectId = currentDelta?.masteries[nodeId];
     if (effectId) {
       const effect = loaded.skillTree.masteryEffects[effectId];
       if (effect) stats = effect.stats;
     }
-    tip = {
-      x: e.clientX - rect.left + 12,
-      y: e.clientY - rect.top + 12,
-      title: node.text,
-      stats,
-    };
+    lastTipNodeId = nodeId;
+    tip = { x, y, title: node.text, stats };
   }
 </script>
 
@@ -293,15 +355,14 @@
       role="application"
       aria-label={m.nav_tree()}
       onwheel={onWheel}
+      onpointerenter={() => { hoverRect = container?.getBoundingClientRect() ?? null; }}
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
       onpointerup={onPointerUp}
-      onpointerleave={() => { onPointerUp(); tip = null; }}
+      onpointercancel={onPointerUp}
+      onpointerleave={() => { onPointerUp(); hoverRect = null; tip = null; lastTipNodeId = ''; }}
     >
-      <div id={STYLE_ID} class="tree-svg">
-        <!-- eslint-disable-next-line svelte/no-at-html-tags — trusted, generated from vendored tree data -->
-        {@html loaded.svg}
-      </div>
+      <div id={STYLE_ID} class="tree-svg" use:mountTreeSvg={loaded}></div>
       {#if tip}
         <div class="tip" style="left: {tip.x}px; top: {tip.y}px">
           <div class="tip-title">{tip.title}</div>

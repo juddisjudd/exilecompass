@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { openUrl } from '@tauri-apps/plugin-opener';
   import AddonGamesBadge from '#lib/components/addons/AddonGamesBadge.svelte';
-  import type { DiscoverAddon, InstalledAddon } from '#lib/plugins/host.svelte.js';
-  import { isNewerVersion } from '#lib/plugins/host.svelte.js';
+  import { addonsHost, isNewerVersion, type DiscoverAddon, type InstalledAddon } from '#lib/plugins/host.svelte.js';
 
   interface Props {
     addons: DiscoverAddon[];
@@ -14,6 +14,15 @@
   function installedVersion(id: string): string | null {
     return installed.find((addon) => addon.id === id)?.version ?? null;
   }
+
+  function safeHttpsUrl(url: string): string | null {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'https:' ? parsed.href : null;
+    } catch {
+      return null;
+    }
+  }
 </script>
 
 {#if addons.length === 0}
@@ -21,6 +30,8 @@
 {:else}
   <div class="list">
     {#each addons as addon (addon.id)}
+      {@const safeRepo = safeHttpsUrl(addon.repoUrl)}
+      {@const busy = addonsHost.isBusy(addon.id)}
       <article class="ec-panel card">
         <header class="head">
           <h3>{addon.name} &lt;{addon.latestVersion}&gt;</h3>
@@ -31,18 +42,20 @@
         </header>
         <p class="meta">{addon.id}</p>
         <p class="meta">by {addon.author}</p>
-        <a class="repo-link" href={addon.repoUrl} target="_blank" rel="noreferrer noopener">{addon.repoUrl}</a>
+        {#if safeRepo}
+          <button class="repo-link" type="button" onclick={() => void openUrl(safeRepo)}>{safeRepo}</button>
+        {/if}
         <p class="desc">[{addon.description}]</p>
         <div class="actions">
           {#if !addon.compatible}
             <button class="btn btn-primary" disabled type="button">Incompatible</button>
           {:else if installedVersion(addon.id) === null}
-            <button class="btn btn-primary" onclick={() => onInstall(addon.id)} type="button">
-              Install
+            <button class="btn btn-primary" disabled={busy} onclick={() => onInstall(addon.id)} type="button">
+              {busy ? 'Installing…' : 'Install'}
             </button>
           {:else if isNewerVersion(addon.latestVersion, installedVersion(addon.id) ?? '')}
-            <button class="btn btn-primary" onclick={() => onInstall(addon.id)} type="button">
-              Update to {addon.latestVersion}
+            <button class="btn btn-primary" disabled={busy} onclick={() => onInstall(addon.id)} type="button">
+              {busy ? 'Updating…' : `Update to ${addon.latestVersion}`}
             </button>
             <span class="meta">installed v{installedVersion(addon.id)}</span>
           {:else}
@@ -100,9 +113,13 @@
   .repo-link {
     display: inline-block;
     margin-top: 4px;
+    padding: 0;
+    border: none;
+    background: none;
     font-size: 10px;
     color: #9ecdf1;
-    text-decoration: none;
+    text-align: left;
+    cursor: pointer;
     word-break: break-all;
   }
   .repo-link:hover {

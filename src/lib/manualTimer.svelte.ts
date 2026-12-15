@@ -36,22 +36,23 @@ class ManualTimer {
   #accumulated = $state(0);
   /** Date.now() when the current running stretch began; null while stopped. */
   #since = $state<number | null>(null);
-  #loaded = false;
+  #loadPromise: Promise<void> | null = null;
 
-  async load() {
-    if (this.#loaded) return;
-    this.#loaded = true;
-    try {
-      const raw = await persistGet(STATE_KEY);
-      if (!raw) return;
-      const d = JSON.parse(raw) as PersistShape;
-      if (d.state !== 'running' && d.state !== 'paused') return;
-      const since = d.state === 'running' && typeof d.since === 'number' ? d.since : null;
-      this.state = since === null ? 'paused' : 'running';
-      this.#since = since;
-      this.#accumulated = typeof d.accumulated === 'number' ? d.accumulated : 0;
-      this.splits = Array.isArray(d.splits) ? d.splits : [];
-    } catch { /* ignore corrupt state */ }
+  load(): Promise<void> {
+    this.#loadPromise ??= (async () => {
+      try {
+        const raw = await persistGet(STATE_KEY);
+        if (!raw) return;
+        const d = JSON.parse(raw) as PersistShape;
+        if (d.state !== 'running' && d.state !== 'paused') return;
+        const since = d.state === 'running' && typeof d.since === 'number' ? d.since : null;
+        this.state = since === null ? 'paused' : 'running';
+        this.#since = since;
+        this.#accumulated = typeof d.accumulated === 'number' ? d.accumulated : 0;
+        this.splits = Array.isArray(d.splits) ? d.splits : [];
+      } catch { /* ignore corrupt state */ }
+    })();
+    return this.#loadPromise;
   }
 
   #save() {
@@ -121,13 +122,19 @@ export const manualTimer = new ManualTimer();
 
 class TimerModeStore {
   current = $state<TimerMode>('manual');
+  #loadPromise: Promise<void> | null = null;
+  #userSet = false;
 
-  async load() {
-    const saved = await persistGet(MODE_KEY);
-    if (saved === 'manual' || saved === 'campaign') this.current = saved;
+  load(): Promise<void> {
+    this.#loadPromise ??= (async () => {
+      const saved = await persistGet(MODE_KEY);
+      if (!this.#userSet && (saved === 'manual' || saved === 'campaign')) this.current = saved;
+    })();
+    return this.#loadPromise;
   }
 
   set(mode: TimerMode) {
+    this.#userSet = true;
     this.current = mode;
     void persistSet(MODE_KEY, mode);
   }

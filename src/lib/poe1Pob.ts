@@ -248,7 +248,7 @@ export async function importPoe1Build(raw: string): Promise<Poe1Build> {
     importedAt: Date.now(),
   };
 
-  addPoe1Build(build);
+  await addPoe1Build(build);
   return build;
 }
 
@@ -346,32 +346,28 @@ export function loadPoe1Build(): Poe1Build | null {
   return store.builds.find((b) => b.id === store.activeId)?.build ?? null;
 }
 
-/** Point the route + all three per-build progress scopes at `id` (or the
- *  default bucket when `id` is null). Persists the choice as the active
- *  build. Central switch point so every side effect of "changing which build
- *  is active" happens together. */
+let activeSwitchGen = 0;
+
 export async function setActivePoe1Build(id: string | null): Promise<void> {
   const store = loadStore();
   if (id !== null && !store.builds.some((b) => b.id === id)) return;
+  const gen = ++activeSwitchGen;
   store.activeId = id;
   saveStore(store);
 
   const build = store.builds.find((b) => b.id === id)?.build ?? null;
   await setLevelingBuild(build);
+  if (gen !== activeSwitchGen) return;
   poe1LevelingProgress.switchScope(id);
   poe1GemProgress.switchScope(id);
   switchActiveEdgeScope(id);
 }
 
-/** Add a newly-imported build as a new entry and make it active — never
- *  silently overwrites a previous build. */
-function addPoe1Build(build: Poe1Build): void {
+async function addPoe1Build(build: Poe1Build): Promise<void> {
   const store = loadStore();
   const id = crypto.randomUUID();
   store.builds.unshift({ id, build });
 
-  // builds is newest-first, so the oldest entry (which is never the one just
-  // added) is always last — evict it and its progress state if over the cap.
   if (store.builds.length > MAX_STORED_BUILDS) {
     const evicted = store.builds.pop();
     if (evicted) {
@@ -383,12 +379,10 @@ function addPoe1Build(build: Poe1Build): void {
 
   store.activeId = id;
   saveStore(store);
-  void setActivePoe1Build(id);
+  await setActivePoe1Build(id);
 }
 
-/** Remove a stored build and its per-build progress/gem/edge state. If it was
- *  active, falls back to no active build (the default progress bucket). */
-export function removePoe1Build(id: string): void {
+export async function removePoe1Build(id: string): Promise<void> {
   const store = loadStore();
   store.builds = store.builds.filter((b) => b.id !== id);
   const wasActive = store.activeId === id;
@@ -399,7 +393,7 @@ export function removePoe1Build(id: string): void {
   deletePoe1GemProgressFor(id);
   deleteActiveEdgeProgressFor(id);
 
-  if (wasActive) void setActivePoe1Build(null);
+  if (wasActive) await setActivePoe1Build(null);
 }
 
 /** Restore the active build into the route + progress stores on startup

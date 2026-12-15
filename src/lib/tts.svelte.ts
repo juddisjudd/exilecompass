@@ -162,9 +162,10 @@ export async function loadTtsSettings(): Promise<void> {
   _keyStorage = 'none';
 }
 
-/** Save the key: OS keychain if reachable, otherwise the same local
- *  settings.json every other setting uses (flagged via `keyStorage`). */
+let _keyGen = 0;
+
 export async function setElevenLabsKey(key: string): Promise<void> {
+  _keyGen++;
   try {
     await invoke('tts_set_elevenlabs_key_keychain', { key });
     await persistRemove(FALLBACK_KEY_KEY); // drop any stale plaintext copy
@@ -179,6 +180,7 @@ export async function setElevenLabsKey(key: string): Promise<void> {
 }
 
 export async function clearElevenLabsKey(): Promise<void> {
+  _keyGen++;
   try { await invoke('tts_delete_elevenlabs_key_keychain'); } catch { /* best effort */ }
   await persistRemove(FALLBACK_KEY_KEY);
   _hasKey = false;
@@ -192,20 +194,17 @@ async function getElevenLabsKey(): Promise<string | null> {
   return persistGet(FALLBACK_KEY_KEY);
 }
 
-/** Fetch the voices this account can actually use — not a hardcoded preset
- *  list, so it also picks up any voice the account has cloned/added. Falls
- *  back to FALLBACK_VOICES (confirmed-working premade voices) rather than
- *  leaving the picker empty if the fetch itself fails for any reason —
- *  the error is still recorded on `ttsState.error` so it's visible, but a
- *  transient failure here shouldn't leave voice replies with nothing
- *  selectable. */
 export async function loadElevenLabsVoices(): Promise<void> {
+  const gen = _keyGen;
   const key = await getElevenLabsKey();
+  if (gen !== _keyGen) return;
   if (!key) { _voices = []; return; }
   try {
     const fetched = await invoke<RawVoice[]>('tts_list_elevenlabs_voices', { apiKey: key });
+    if (gen !== _keyGen) return;
     _voices = fetched.map((v) => ({ id: v.voiceId, name: v.name, tier: voiceTier(v) }));
   } catch (e) {
+    if (gen !== _keyGen) return;
     _error = String(e);
     _voices = FALLBACK_VOICES;
   }
@@ -365,10 +364,12 @@ export async function speak(text: string): Promise<void> {
   if (!trimmed) return;
   const gen = ++_speakGen;
   stopAudioElement();
+  void invoke('tts_stop').catch(() => {});
   _error = '';
   _speaking = true;
   try {
     const key = _engine === 'elevenlabs' ? await getElevenLabsKey() : null;
+    if (gen !== _speakGen) return;
     if (_engine === 'elevenlabs' && key) {
       const bytes = await invoke<number[]>('tts_speak_elevenlabs', {
         text: trimmed,

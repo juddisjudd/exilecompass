@@ -72,13 +72,15 @@ function generateAnyColoredLinkStr(s: VendorSettings): string {
 
 function generateSpecLinkStr(s: VendorSettings): string {
   if (!s.colors.specLink) return '';
-  const { r, g, b } = s.colors.specLinkColors;
-  if ((r === 0 || r === undefined) && (g === 0 || g === undefined) && (b === 0 || b === undefined)) return '';
-  const lastColor = b === 0 && g === 0 ? 'r' : b === 0 ? 'g' : 'b';
+  const r = s.colors.specLinkColors.r ?? 0;
+  const g = s.colors.specLinkColors.g ?? 0;
+  const b = s.colors.specLinkColors.b ?? 0;
+  if (r <= 0 && g <= 0 && b <= 0) return '';
+  const lastColor = b <= 0 && g <= 0 ? 'r' : b <= 0 ? 'g' : 'b';
   let result = 'ts:.+';
-  if (r && r > 0) result += lastColor === 'r' ? `(\\S*r){${r}}` : `(?=(\\S*r){${r}})`;
-  if (g && g > 0) result += lastColor === 'g' ? `(\\S*g){${g}}` : `(?=(\\S*g){${g}})`;
-  if (b && b > 0) result += `(\\S*b){${b}}`;
+  if (r > 0) result += lastColor === 'r' ? `(\\S*r){${r}}` : `(?=(\\S*r){${r}})`;
+  if (g > 0) result += lastColor === 'g' ? `(\\S*g){${g}}` : `(?=(\\S*g){${g}})`;
+  if (b > 0) result += `(\\S*b){${b}}`;
   return result;
 }
 

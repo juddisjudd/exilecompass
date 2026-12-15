@@ -4,12 +4,45 @@
 // generated samples play through the same cpal output device selection as
 // the other TTS backends.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
+
+fn download_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent("ExileCompass")
+                .connect_timeout(Duration::from_secs(30))
+                .read_timeout(Duration::from_secs(60))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+static DOWNLOADS_IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+struct DownloadGuard {
+    id: String,
+    tmp: PathBuf,
+}
+
+impl Drop for DownloadGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.tmp);
+        if let Some(lock) = DOWNLOADS_IN_FLIGHT.get() {
+            lock.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.id);
+        }
+    }
+}
 
 const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models";
 
@@ -163,15 +196,20 @@ pub async fn tts_offline_download(app: AppHandle, id: String) -> Result<(), Stri
     }
 
     let tmp = root.join(".tmp").join(v.id);
+    {
+        let lock = DOWNLOADS_IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()));
+        let mut set = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !set.insert(v.id.to_string()) {
+            return Err(format!("Offline voice {} is already downloading", v.name));
+        }
+    }
+    let _guard = DownloadGuard { id: v.id.to_string(), tmp: tmp.clone() };
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let archive_path = tmp.join(format!("{}.tar.bz2", v.archive));
 
     let url = format!("{RELEASE_BASE}/{}.tar.bz2", v.archive);
-    let client = reqwest::Client::builder()
-        .user_agent("ExileCompass")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = download_client()?;
     let response = client.get(&url).send().await.map_err(|e| format!("Download failed: {e}"))?;
     if !response.status().is_success() {
         return Err(format!("Download failed: HTTP {} for {url}", response.status()));
@@ -180,13 +218,14 @@ pub async fn tts_offline_download(app: AppHandle, id: String) -> Result<(), Stri
 
     {
         use std::io::Write;
-        let mut file = std::fs::File::create(&archive_path).map_err(|e| e.to_string())?;
+        let file = std::fs::File::create(&archive_path).map_err(|e| e.to_string())?;
+        let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
         let mut stream = response.bytes_stream();
         let mut received: u64 = 0;
         let mut last_emit = std::time::Instant::now();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|e| format!("Download interrupted: {e}"))?;
-            file.write_all(&chunk).map_err(|e| e.to_string())?;
+            writer.write_all(&chunk).map_err(|e| e.to_string())?;
             received += chunk.len() as u64;
             if last_emit.elapsed().as_millis() >= 150 {
                 last_emit = std::time::Instant::now();
@@ -196,6 +235,7 @@ pub async fn tts_offline_download(app: AppHandle, id: String) -> Result<(), Stri
                 );
             }
         }
+        writer.flush().map_err(|e| e.to_string())?;
         let _ = app.emit("tts-offline-progress", Progress { id: id.clone(), received, total, phase: "extract" });
     }
 
@@ -260,19 +300,24 @@ impl TtsOfflineState {
 }
 
 #[tauri::command]
-pub fn tts_offline_remove(app: AppHandle, state: State<'_, TtsOfflineState>, id: String) -> Result<(), String> {
+pub async fn tts_offline_remove(app: AppHandle, id: String) -> Result<(), String> {
     let v = voice(&id)?;
-    {
-        let mut guard = state.0.lock().unwrap();
-        if guard.as_ref().map(|l| l.voice_id == id).unwrap_or(false) {
-            *guard = None;
-        }
-    }
     let dir = voice_dir(&app, v)?;
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let state = app.state::<TtsOfflineState>();
+        {
+            let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.as_ref().map(|l| l.voice_id == id).unwrap_or(false) {
+                *guard = None;
+            }
+        }
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn build_engine(dir: &Path, v: &Voice) -> Result<OfflineTts, String> {
@@ -319,12 +364,18 @@ pub async fn tts_offline_speak(
     let ticket = crate::tts::claim_playback();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let state = app.state::<TtsOfflineState>();
-        let mut guard = state.0.lock().unwrap();
+        let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !crate::tts::is_current(ticket) {
+            return Ok(());
+        }
         let reload = guard.as_ref().map(|l| l.voice_id != voice_id).unwrap_or(true);
         if reload {
             *guard = None;
             let tts = build_engine(&dir, v)?;
             *guard = Some(Loaded { voice_id: voice_id.clone(), tts });
+        }
+        if !crate::tts::is_current(ticket) {
+            return Ok(());
         }
         let loaded = guard.as_ref().unwrap();
 

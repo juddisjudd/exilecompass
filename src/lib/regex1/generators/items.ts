@@ -38,7 +38,7 @@ export function generateRareItemRegex(affixMap: Record<string, AffixMapEntry>, s
     .filter(([, selected]) => selected)
     .map(([key]) => ({ key, mod: affixMap[key], values: settings.rareModValues[key] ?? {} }))
     .filter((e): e is { key: string; mod: AffixMapEntry; values: Record<number, string> } => !!e.mod)
-    .filter((e) => e.key.startsWith(settings.baseType))
+    .filter((e) => e.mod.baseType === settings.baseType)
     .map((e) => {
       const onIndex = e.mod.on[0];
       const onValue = onIndex !== undefined ? e.values[onIndex] : undefined;
@@ -77,37 +77,30 @@ export function generateMagicItemRegex(affixMap: Record<string, AffixMapEntry>, 
   const mods = Object.entries(settings.selectedMagicMods)
     .filter(([, selected]) => selected)
     .map(([key]) => affixMap[key])
-    .filter((m): m is AffixMapEntry => !!m && m.key.startsWith(settings.baseType));
+    .filter((m): m is AffixMapEntry => !!m && m.baseType === settings.baseType);
 
   const affixNames = (type: 'PREFIX' | 'SUFFIX') => [...new Set(mods.filter((m) => m.affixtype === type).flatMap((m) => m.affixes.map((a) => a.desc)))];
   const prefixes = affixNames('PREFIX');
   const suffixes = affixNames('SUFFIX');
-  const item = settings.item;
-  const openAffix = settings.magicMatchMode === 'openAffix';
-  const bothRequired = settings.magicMatchMode === 'prefixAndSuffix';
+  if (prefixes.length === 0 && suffixes.length === 0) return '';
 
-  if (!openAffix && !bothRequired) {
+  const item = settings.item;
+  if (settings.magicMatchMode === 'any') {
     const prefixMatch = prefixes.map((e) => `^${e}`);
     const suffixMatch = suffixes.map((e) => `${e}$`);
     const s = prefixMatch.concat(suffixMatch).join('|');
     return s ? `"${s}"` : '';
   }
-  if (!openAffix && bothRequired) {
+  if (settings.magicMatchMode === 'prefixAndSuffix') {
     const prefixMatch = prefixes.length > 0 ? `(${prefixes.join('|')})` : '';
     const suffixMatch = suffixes.length > 0 ? `(${suffixes.join('|')})` : '';
     return `"${prefixMatch}\\s?${item}\\s?${suffixMatch}"`;
   }
-  if (openAffix && bothRequired) {
-    const prefixMatch = prefixes.length > 0 ? `(${prefixes.join('|')})` : '';
-    const suffixMatch = suffixes.length > 0 ? `(${suffixes.join('|')})` : '';
-    if (prefixMatch.length === 0 && suffixMatch.length === 0) return '';
-    return `"^${prefixMatch}\\s${item}|^${item}" "${item}\\s${suffixMatch}|${item}$"`;
-  }
-  // openAffix && !bothRequired
-  const prefixMatch = prefixes.map((e) => `^${e}`);
-  const suffixMatch = suffixes.map((e) => `${e}$`);
-  const s = prefixMatch.concat(suffixMatch).concat([`^${item}`, `${item}$`]).join('|');
-  return s ? `"${s}"` : '';
+  // openAffix: match items with a chosen prefix and open suffix, or a chosen suffix and open prefix.
+  const parts: string[] = [];
+  if (prefixes.length > 0) parts.push(`^(${prefixes.join('|')})\\s${item}$`);
+  if (suffixes.length > 0) parts.push(`^${item}\\s(${suffixes.join('|')})$`);
+  return parts.length > 0 ? `"${parts.join('|')}"` : '';
 }
 
 export function generateItemsRegex(affixMap: Record<string, AffixMapEntry>, settings: ItemsSettings): string {

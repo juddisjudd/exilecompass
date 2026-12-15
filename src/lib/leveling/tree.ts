@@ -83,15 +83,11 @@ export function decodeUrlTree(buildTree: Poe1BuildTree, loaded: LoadedTree): Url
     masteries[masteryData[i + 1].toString()] = masteryData[i].toString();
   }
 
+  const ascName = loaded.skillTree.classes[classId]?.ascendancies?.[ascendancyId - 1];
   return {
     name: buildTree.name,
     version: buildTree.version,
-    ascendancy:
-      ascendancyId > 0
-        ? loaded.skillTree.ascendancies[
-            loaded.skillTree.classes[classId].ascendancies[ascendancyId - 1]
-          ]
-        : undefined,
+    ascendancy: ascendancyId > 0 && ascName ? loaded.skillTree.ascendancies[ascName] : undefined,
     nodes,
     masteries,
   };

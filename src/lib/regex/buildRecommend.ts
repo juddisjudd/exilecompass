@@ -39,7 +39,8 @@ const RULES: Rule[] = [
   { test: /fire spell skills/i, labels: ['+# fire spell skills'] },
   { test: /cold spell skills/i, labels: ['+# cold spell skills'] },
   { test: /lightning spell skills/i, labels: ['+# lightning spell skills'] },
-  { test: /(physical|chaos) spell skills/i, labels: ['+# physical spell skills'] },
+  { test: /physical spell skills/i, labels: ['+# physical spell skills'] },
+  { test: /chaos spell skills/i, labels: ['+# chaos spell skills'] },
   { test: /all spell skills/i, labels: ['+# all spell skills'] },
   { test: /level of all skills/i, labels: ['+# to skills (any)'] },
   // Attributes.

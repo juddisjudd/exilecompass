@@ -42,6 +42,9 @@ const relicOptions: { id: number; name: string; regex: string; ranges: number[][
     affix: e.affix,
   }));
 
+const relicPrefixes = relicOptions.filter((o) => o.affix === 'PREFIX');
+const relicSuffixes = relicOptions.filter((o) => o.affix === 'SUFFIX');
+
 // ── State ──────────────────────────────────────────────────────────────────
 let _category = $state<Category>('vendor');
 let _settings = $state<Settings>(defaultSettings());
@@ -78,7 +81,7 @@ export const builder = {
   set category(c: Category) {
     _category = c;
     _importNote = '';
-    if (c === 'item') void ensureItemData();
+    if (c === 'item') void ensureItemData().catch(() => {});
   },
   get settings() {
     return _settings;
@@ -96,10 +99,10 @@ export const builder = {
     return _itemBasetypes;
   },
   get relicPrefixes() {
-    return relicOptions.filter((o) => o.affix === 'PREFIX');
+    return relicPrefixes;
   },
   get relicSuffixes() {
-    return relicOptions.filter((o) => o.affix === 'SUFFIX');
+    return relicSuffixes;
   },
   // Groups + active group for the current category.
   get groups(): ModGroup[] {
@@ -130,21 +133,25 @@ let initialized = false;
 export async function initBuilder(): Promise<void> {
   if (initialized) return;
   initialized = true;
-  const [way, tab, favRaw] = await Promise.all([
-    loadWaystoneAffixes(),
-    loadTabletAffixes(),
-    persistGet(FAVORITES_KEY),
-  ]);
-  _waystoneAffixes = way;
-  _tabletAffixes = tab;
-  if (favRaw) {
-    try {
-      _favorites = JSON.parse(favRaw) as Favorite[];
-    } catch {
-      _favorites = [];
+  try {
+    const [way, tab, favRaw] = await Promise.all([
+      loadWaystoneAffixes(),
+      loadTabletAffixes(),
+      persistGet(FAVORITES_KEY),
+    ]);
+    _waystoneAffixes = way;
+    _tabletAffixes = tab;
+    if (favRaw) {
+      try {
+        _favorites = JSON.parse(favRaw) as Favorite[];
+      } catch {
+        _favorites = [];
+      }
     }
+    _loaded = true;
+  } catch {
+    initialized = false;
   }
-  _loaded = true;
 }
 
 // Item data is ~1.5MB, so it only loads the first time the Item category opens.
@@ -306,7 +313,7 @@ export async function deleteFavorite(id: number): Promise<void> {
 
 export function applyFavorite(fav: Favorite): void {
   _category = fav.category;
-  if (fav.category === 'item') void ensureItemData();
+  if (fav.category === 'item') void ensureItemData().catch(() => {});
   const fresh = defaultSettings();
   _settings[fav.category] = fresh[fav.category] as never;
   _activeGroup[fav.category] = 0;

@@ -28,10 +28,17 @@
   const currentState = $derived((areaId && zoneStates[areaId]) || DEFAULT_ZONE_STATE);
   const currentFile = $derived(variants[currentState.variantIndex] ?? null);
 
+  let statesModified = false;
+
   onMount(() => {
+    let unlisten: (() => void) | undefined;
+    let unlistenControl: (() => void) | undefined;
+    let cancelled = false;
+    let liveZoneReceived = false;
+
     (async () => {
       const raw = await persistGet(STATE_KEY);
-      if (!raw) return;
+      if (cancelled || statesModified || !raw) return;
       try {
         zoneStates = JSON.parse(raw);
       } catch {
@@ -41,14 +48,13 @@
 
     (async () => {
       const current = await persistGet(CURRENT_ZONE_KEY);
-      if (current) areaId = current;
+      if (cancelled || liveZoneReceived || !current) return;
+      areaId = current;
     })();
 
-    let unlisten: (() => void) | undefined;
-    let unlistenControl: (() => void) | undefined;
-    let cancelled = false;
     (async () => {
       const handle = await listen<{ areaId: string }>('ec-act-decoder-zone', (event) => {
+        liveZoneReceived = true;
         areaId = event.payload.areaId;
       });
       if (cancelled) handle();
@@ -74,6 +80,7 @@
 
   function updateZoneState(patch: Partial<ZoneState>) {
     if (!areaId) return;
+    statesModified = true;
     zoneStates = { ...zoneStates, [areaId]: { ...currentState, ...patch } };
     void persistSet(STATE_KEY, JSON.stringify(zoneStates));
   }

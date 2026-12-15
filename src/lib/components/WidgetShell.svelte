@@ -13,15 +13,17 @@
   // its startup loadTheme() — apply whatever theme is currently saved (via
   // theme.svelte.ts's persist.ts mirror) on open, then follow live changes.
   $effect(() => {
-    (async () => {
-      const saved = await persistGet(THEME_KEY);
-      if (saved) applyTheme(saved as ThemeId);
-    })();
-
     let unlisten: (() => void) | undefined;
     let cancelled = false;
+    let liveSet = false;
+    (async () => {
+      const saved = await persistGet(THEME_KEY);
+      if (!cancelled && !liveSet && saved) applyTheme(saved as ThemeId);
+    })();
+
     (async () => {
       const handle = await listen<{ theme: ThemeId }>('ec-theme-changed', (event) => {
+        liveSet = true;
         applyTheme(event.payload.theme);
       });
       if (cancelled) handle();
@@ -46,17 +48,21 @@
   let opacity = $state(1);
 
   $effect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    let liveSet = false;
     (async () => {
       const saved = await persistGet(OPACITY_KEY);
       const parsed = saved ? parseFloat(saved) : NaN;
-      if (!Number.isNaN(parsed)) opacity = parsed;
+      if (!cancelled && !liveSet && !Number.isNaN(parsed)) opacity = parsed;
     })();
 
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
     (async () => {
       const handle = await listen<{ label: string; opacity: number }>('ec-widget-opacity', (event) => {
-        if (event.payload.label === label) opacity = event.payload.opacity;
+        if (event.payload.label === label) {
+          liveSet = true;
+          opacity = event.payload.opacity;
+        }
       });
       if (cancelled) handle();
       else unlisten = handle;

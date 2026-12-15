@@ -16,6 +16,9 @@ export function generateNumberRegex(number: string, round10: boolean): string {
     }
     return "";
   }
+  if (quant >= 1000) {
+    return multiDigitMin(quant);
+  }
   if (quant >= 100) {
     return threeDigitMin(quant);
   }
@@ -45,7 +48,7 @@ function threeDigitMin(n: number): string {
   const D0 = Number(d0);
   const D1 = Number(d1);
   if (d1 === "0" && d2 === "0") {
-    return D0 === 9 ? `${d0}..` : `[${d0}-9]..`;
+    return D0 === 9 ? `(${d0}..|\\d...)` : `([${d0}-9]..|\\d...)`;
   }
   let head: string;
   if (d2 === "0") {
@@ -59,7 +62,25 @@ function threeDigitMin(n: number): string {
   } else {
     head = `${d0}(${d1}[${d2}-9]|[${D1 + 1}-9].)`;
   }
-  return D0 === 9 ? head : `(${head}|[${D0 + 1}-9]..)`;
+  return D0 === 9 ? `(${head}|\\d...)` : `(${head}|[${D0 + 1}-9]..|\\d...)`;
+}
+
+function multiDigitMin(n: number): string {
+  const s = Math.floor(n).toString();
+  const len = s.length;
+  const parts: string[] = [];
+  for (let i = 0; i < len; i++) {
+    const d = Number(s[i]);
+    if (i === len - 1) {
+      parts.push(d === 9 ? s : `${s.slice(0, i)}[${d}-9]`);
+    } else if (d < 9) {
+      const next = d + 1;
+      const tail = '.'.repeat(len - i - 1);
+      parts.push(`${s.slice(0, i)}${next === 9 ? '9' : `[${next}-9]`}${tail}`);
+    }
+  }
+  parts.push(`\\d${'.'.repeat(len)}`);
+  return `(${parts.join('|')})`;
 }
 // Matches an affix's actual rolled value bounded to "(min-max)", anchored on
 // the "(". Falls back to an open-ended ">= min" match when the bounds don't
@@ -67,6 +88,7 @@ function threeDigitMin(n: number): string {
 export function generateBoundedValueRegex(min: string, max: string, round10: boolean): string {
   const ranged = generateNumberRangeRegex(min, max, round10);
   const number = ranged !== "" ? ranged : generateNumberRegex(min, round10);
+  if (!number) return "";
   return `${number.replace(/\./g, "\\d")}\\(`;
 }
 

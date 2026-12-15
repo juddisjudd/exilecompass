@@ -1,5 +1,59 @@
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+fn http_client_redirects() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(concat!(
+                    "ExileCompass/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (https://github.com/juddisjudd/exilecompass)"
+                ))
+                .timeout(std::time::Duration::from_secs(60))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn http_client_no_redirect() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(concat!(
+                    "ExileCompass/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (https://github.com/juddisjudd/exilecompass)"
+                ))
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn write_file_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("cache");
+    let tmp = path.with_file_name(format!(".{name}.{}.{n}.tmp", std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
 
 use overlay_core::{
     find_poe1_window, find_poe2_window, focus_window, is_window_alive, KeyChord, WindowInfo,
@@ -247,8 +301,19 @@ fn store_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
         if map.get(&key) == Some(&value) {
             return Ok(());
         }
-        map.insert(key, value);
-        save_store_file(&app, file, map)
+        let prev = map.insert(key.clone(), value);
+        if let Err(e) = save_store_file(&app, file, map) {
+            match prev {
+                Some(old) => {
+                    map.insert(key, old);
+                }
+                None => {
+                    map.remove(&key);
+                }
+            }
+            return Err(e);
+        }
+        Ok(())
     })
 }
 
@@ -256,14 +321,23 @@ fn store_set(app: AppHandle, key: String, value: String) -> Result<(), String> {
 fn store_remove(app: AppHandle, key: String) -> Result<(), String> {
     let file = StoreFile::for_key(&key);
     with_store(&app, |s| {
-        if matches!(file, StoreFile::Addons) && s.app.remove(&key).is_some() {
-            save_store_file(&app, StoreFile::App, &s.app)?;
+        if matches!(file, StoreFile::Addons) {
+            if let Some(old_app) = s.app.remove(&key) {
+                if let Err(e) = save_store_file(&app, StoreFile::App, &s.app) {
+                    s.app.insert(key, old_app);
+                    return Err(e);
+                }
+            }
         }
         let map = s.map(file);
-        if map.remove(&key).is_none() {
+        let Some(prev) = map.remove(&key) else {
             return Ok(());
+        };
+        if let Err(e) = save_store_file(&app, file, map) {
+            map.insert(key, prev);
+            return Err(e);
         }
-        save_store_file(&app, file, map)
+        Ok(())
     })
 }
 
@@ -299,6 +373,8 @@ struct AddonRecord {
     /// manifest predates the field and the hub falls back to registry data.
     #[serde(default)]
     games: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    install_dir: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -374,11 +450,30 @@ fn read_addons(app: &AppHandle) -> Vec<AddonRecord> {
         .unwrap_or_default()
 }
 
-fn write_addons(app: &AppHandle, addons: &[AddonRecord]) -> Result<(), String> {
-    let json = serde_json::to_string(addons).map_err(|e| e.to_string())?;
+fn update_addons<R>(
+    app: &AppHandle,
+    f: impl FnOnce(&mut Vec<AddonRecord>) -> Result<R, String>,
+) -> Result<R, String> {
     with_settings(app, |map| {
-        map.insert(ADDONS_STATE_KEY.to_string(), json);
-        save_settings_file(app, map)
+        let mut addons: Vec<AddonRecord> = map
+            .get(ADDONS_STATE_KEY)
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_default();
+        let out = f(&mut addons)?;
+        let json = serde_json::to_string(&addons).map_err(|e| e.to_string())?;
+        let prev = map.insert(ADDONS_STATE_KEY.to_string(), json);
+        if let Err(e) = save_settings_file(app, map) {
+            match prev {
+                Some(old) => {
+                    map.insert(ADDONS_STATE_KEY.to_string(), old);
+                }
+                None => {
+                    map.remove(ADDONS_STATE_KEY);
+                }
+            }
+            return Err(e);
+        }
+        Ok(out)
     })
 }
 
@@ -401,11 +496,13 @@ fn is_url(value: &str) -> bool {
 }
 
 async fn fetch_registry_from_url(url: &str) -> Result<String, String> {
-    let client = reqwest::Client::builder()
+    let client = http_client_redirects()?;
+    let response = client
+        .get(url)
         .timeout(std::time::Duration::from_secs(10))
-        .build()
+        .send()
+        .await
         .map_err(|e| e.to_string())?;
-    let response = client.get(url).send().await.map_err(|e| e.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!("Registry request failed ({status}) for {url}"));
@@ -596,33 +693,43 @@ fn addons_list(app: AppHandle) -> Vec<AddonRecord> {
 
 #[tauri::command]
 fn addons_set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
-    let mut addons = read_addons(&app);
-    if let Some(addon) = addons.iter_mut().find(|a| a.id == id) {
-        addon.enabled = enabled;
-        return write_addons(&app, &addons);
-    }
-    Err("Addon not found".to_string())
+    update_addons(&app, |addons| {
+        if let Some(addon) = addons.iter_mut().find(|a| a.id == id) {
+            addon.enabled = enabled;
+            return Ok(());
+        }
+        Err("Addon not found".to_string())
+    })
 }
 
 #[tauri::command]
 fn addons_set_pinned(app: AppHandle, id: String, pinned: bool) -> Result<(), String> {
-    let mut addons = read_addons(&app);
-    if let Some(addon) = addons.iter_mut().find(|a| a.id == id) {
-        addon.pinned = pinned;
-        return write_addons(&app, &addons);
-    }
-    Err("Addon not found".to_string())
+    update_addons(&app, |addons| {
+        if let Some(addon) = addons.iter_mut().find(|a| a.id == id) {
+            addon.pinned = pinned;
+            return Ok(());
+        }
+        Err("Addon not found".to_string())
+    })
 }
 
 #[tauri::command]
 fn addons_uninstall(app: AppHandle, id: String) -> Result<(), String> {
-    let mut addons = read_addons(&app);
-    let before = addons.len();
-    addons.retain(|a| a.id != id);
-    if addons.len() == before {
-        return Err("Addon not found".to_string());
+    let removed = update_addons(&app, |addons| {
+        let Some(pos) = addons.iter().position(|a| a.id == id) else {
+            return Err("Addon not found".to_string());
+        };
+        Ok(addons.remove(pos))
+    })?;
+    if removed.source == "registry" {
+        if let (Ok(root), Ok(safe)) = (addons_dir(&app), sanitize_id(&id)) {
+            let dest = root.join(safe);
+            if dest.parent() == Some(root.as_path()) && dest.exists() {
+                let _ = std::fs::remove_dir_all(&dest);
+            }
+        }
     }
-    write_addons(&app, &addons)
+    Ok(())
 }
 
 #[tauri::command]
@@ -633,7 +740,7 @@ fn addons_install_from_manifest(
 ) -> Result<AddonRecord, String> {
     let manifest_path = std::path::PathBuf::from(&path);
     let source = source.unwrap_or_else(|| "manual".to_string());
-    install_record_from_manifest(&app, &manifest_path, &source, None)
+    install_record_from_manifest(&app, &manifest_path, &source, None, None)
 }
 
 /// Validate the addon package rooted at `manifest_path`, build its record and
@@ -645,9 +752,19 @@ fn install_record_from_manifest(
     manifest_path: &std::path::Path,
     source: &str,
     trust_override: Option<&str>,
+    expected_id: Option<&str>,
 ) -> Result<AddonRecord, String> {
     let raw = std::fs::read_to_string(manifest_path).map_err(|e| e.to_string())?;
     let manifest: AddonManifest = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+
+    if let Some(expected) = expected_id {
+        if manifest.id != expected {
+            return Err(format!(
+                "Manifest id '{}' does not match registry id '{expected}'",
+                manifest.id
+            ));
+        }
+    }
 
     let has_repo_link = manifest
         .homepage
@@ -671,44 +788,44 @@ fn install_record_from_manifest(
         .and_then(|e| e.panel.as_ref())
         .is_some();
     let (panel_title, pin_default) = manifest_panel_meta(&manifest);
-
-    let mut addons = read_addons(app);
-    // On re-install/update, keep the user's current pin choice; otherwise seed
-    // it from the manifest's pinDefault.
-    let existing = addons.iter().find(|a| a.id == manifest.id);
-    // On re-install or update, keep what the user chose: their pin, and
-    // whether they had disabled it. Updating an add-on should not quietly
-    // switch it back on.
-    let pinned = existing.map(|a| a.pinned).unwrap_or(pin_default);
-    let enabled = existing.map(|a| a.enabled).unwrap_or(true);
-
-    let record = AddonRecord {
-        id: manifest.id,
-        name: manifest.name,
-        version: manifest.version,
-        enabled,
-        trust: trust_override
-            .map(|t| t.to_string())
-            .unwrap_or_else(|| if source == "registry" { "verified" } else { "unverified" }.to_string()),
-        source: source.to_string(),
-        permissions: manifest.permissions.unwrap_or_default(),
-        has_update: false,
-        update_version: None,
-        last_error: None,
-        has_panel,
-        pinned,
-        panel_title,
-        games: normalize_games(manifest.games),
+    let install_dir = if source == "manual" {
+        manifest_path.parent().map(|p| p.to_string_lossy().into_owned())
+    } else {
+        None
     };
 
-    if let Some(existing) = addons.iter_mut().find(|a| a.id == record.id) {
-        *existing = record.clone();
-    } else {
-        addons.push(record.clone());
-    }
+    update_addons(app, |addons| {
+        let existing = addons.iter().find(|a| a.id == manifest.id);
+        let pinned = existing.map(|a| a.pinned).unwrap_or(pin_default);
+        let enabled = existing.map(|a| a.enabled).unwrap_or(true);
 
-    write_addons(app, &addons)?;
-    Ok(record)
+        let record = AddonRecord {
+            id: manifest.id,
+            name: manifest.name,
+            version: manifest.version,
+            enabled,
+            trust: trust_override
+                .map(|t| t.to_string())
+                .unwrap_or_else(|| if source == "registry" { "verified" } else { "unverified" }.to_string()),
+            source: source.to_string(),
+            permissions: manifest.permissions.unwrap_or_default(),
+            has_update: false,
+            update_version: None,
+            last_error: None,
+            has_panel,
+            pinned,
+            panel_title,
+            games: normalize_games(manifest.games),
+            install_dir,
+        };
+
+        if let Some(existing) = addons.iter_mut().find(|a| a.id == record.id) {
+            *existing = record.clone();
+        } else {
+            addons.push(record.clone());
+        }
+        Ok(record)
+    })
 }
 
 /// Where downloaded addon packages are extracted: `<app_data>/addons/<id>/`.
@@ -753,32 +870,26 @@ fn parse_github_owner_repo(url: &str) -> Option<(String, String)> {
     Some((owner, repo))
 }
 
-/// Download `url` as bytes. GitHub serves archive zips via a redirect to
-/// codeload, which reqwest follows by default; a User-Agent avoids the
-/// occasional 403 from GitHub's edge.
+const ADDON_ZIP_MAX_BYTES: usize = 25 * 1024 * 1024;
+const ADDON_EXTRACTED_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
 async fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let client = reqwest::Client::builder()
-        .user_agent("ExileCompass")
-        .timeout(std::time::Duration::from_secs(60))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = http_client_redirects()?;
     let response = client.get(url).send().await.map_err(|e| e.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!("HTTP {status} for {url}"));
     }
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    Ok(bytes.to_vec())
+    read_body_capped(response, ADDON_ZIP_MAX_BYTES, "Addon archive too large").await
 }
 
-/// Extract an addon package zip into `dest`. The release pipeline builds a flat
-/// package (manifest + dist/ + data/ at the zip root), so entries map straight
-/// to `dest`. `enclosed_name` guards against zip-slip path traversal.
 fn extract_zip(zip_bytes: &[u8], dest: &std::path::Path) -> Result<(), String> {
+    use std::io::Read;
     let reader = std::io::Cursor::new(zip_bytes);
     let mut archive = zip::ZipArchive::new(reader).map_err(|e| e.to_string())?;
+    let mut total_written: u64 = 0;
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let entry = archive.by_index(i).map_err(|e| e.to_string())?;
         let Some(rel) = entry.enclosed_name() else {
             continue;
         };
@@ -792,8 +903,14 @@ fn extract_zip(zip_bytes: &[u8], dest: &std::path::Path) -> Result<(), String> {
             if let Some(parent) = out_path.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
+            let remaining = ADDON_EXTRACTED_MAX_BYTES.saturating_sub(total_written);
+            let mut limited = entry.take(remaining + 1);
             let mut out = std::fs::File::create(&out_path).map_err(|e| e.to_string())?;
-            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+            let n = std::io::copy(&mut limited, &mut out).map_err(|e| e.to_string())?;
+            total_written += n;
+            if total_written > ADDON_EXTRACTED_MAX_BYTES {
+                return Err("Extracted addon exceeds size limit".to_string());
+            }
         }
     }
     Ok(())
@@ -814,9 +931,6 @@ async fn addons_install_from_registry(app: AppHandle, id: String) -> Result<Addo
     let (owner, repo) = parse_github_owner_repo(&entry.repo_url)
         .ok_or_else(|| format!("Addon {id} has no installable GitHub repoUrl"))?;
 
-    // The release workflow uploads the built package under a fixed asset name,
-    // so the download URL is predictable — no GitHub API call (or rate limit).
-    // GitHub tags are usually `vX.Y.Z`, but accept a bare `X.Y.Z` too.
     let ver = entry.latest_version.trim_start_matches('v');
     let tag_candidates = [format!("v{ver}"), ver.to_string()];
 
@@ -838,25 +952,78 @@ async fn addons_install_from_registry(app: AppHandle, id: String) -> Result<Addo
         format!("Failed to download {ADDON_PACKAGE_ASSET} for {owner}/{repo}@{ver}: {last_err}")
     })?;
 
-    let root = addons_dir(&app)?;
-    let dest = root.join(sanitize_id(&id)?);
-    // Defense in depth: dest must be a direct child of the addons dir before we
-    // ever remove_dir_all it, so a crafted id can never escape upward.
-    if dest.parent() != Some(root.as_path()) {
-        return Err(format!("Refusing to install addon with unsafe id: {id}"));
-    }
-    if dest.exists() {
-        std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
-    }
-    std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-    extract_zip(&zip_bytes, &dest)?;
+    let safe_id = sanitize_id(&id)?;
+    let app_clone = app.clone();
+    let id_clone = id.clone();
+    let trust = entry.trust.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<AddonRecord, String> {
+        static STAGE_SEQ: AtomicU64 = AtomicU64::new(0);
+        let root = addons_dir(&app_clone)?;
+        let dest = root.join(&safe_id);
+        if dest.parent() != Some(root.as_path()) {
+            return Err(format!("Refusing to install addon with unsafe id: {id_clone}"));
+        }
+        let seq = STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let staging = root.join(format!(".staging-{safe_id}-{}-{seq}", std::process::id()));
+        let backup = root.join(format!(".backup-{safe_id}-{}-{seq}", std::process::id()));
+        std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
 
-    let manifest_path = dest.join("plugin.manifest.json");
-    if !manifest_path.is_file() {
-        return Err("Downloaded package is missing plugin.manifest.json at its root".to_string());
-    }
+        let stage_res = (|| -> Result<(), String> {
+            extract_zip(&zip_bytes, &staging)?;
+            let manifest_path = staging.join("plugin.manifest.json");
+            if !manifest_path.is_file() {
+                return Err("Downloaded package is missing plugin.manifest.json at its root".to_string());
+            }
+            let raw = std::fs::read_to_string(&manifest_path).map_err(|e| e.to_string())?;
+            let manifest: AddonManifest = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+            if manifest.id != id_clone {
+                return Err(format!(
+                    "Downloaded manifest id '{}' does not match registry id '{id_clone}'",
+                    manifest.id
+                ));
+            }
+            validate_addon_layout(&manifest_path, &manifest)?;
+            Ok(())
+        })();
+        if let Err(e) = stage_res {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(e);
+        }
 
-    install_record_from_manifest(&app, &manifest_path, "registry", Some(&entry.trust))
+        let had_dest = dest.exists();
+        if had_dest {
+            if let Err(e) = std::fs::rename(&dest, &backup) {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(e.to_string());
+            }
+        }
+        if let Err(e) = std::fs::rename(&staging, &dest) {
+            let _ = std::fs::remove_dir_all(&staging);
+            if had_dest {
+                let _ = std::fs::rename(&backup, &dest);
+            }
+            return Err(e.to_string());
+        }
+
+        let manifest_path = dest.join("plugin.manifest.json");
+        match install_record_from_manifest(&app_clone, &manifest_path, "registry", Some(&trust), Some(&id_clone)) {
+            Ok(record) => {
+                if had_dest {
+                    let _ = std::fs::remove_dir_all(&backup);
+                }
+                Ok(record)
+            }
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&dest);
+                if had_dest {
+                    let _ = std::fs::rename(&backup, &dest);
+                }
+                Err(e)
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(serde::Serialize)]
@@ -872,7 +1039,15 @@ struct AddonPanelPayload {
 /// the path inside the addon directory, and returns the JS text.
 #[tauri::command]
 fn addons_read_panel(app: AppHandle, id: String) -> Result<AddonPanelPayload, String> {
-    let addon_root = addons_dir(&app)?.join(sanitize_id(&id)?);
+    let custom_dir = read_addons(&app)
+        .into_iter()
+        .find(|a| a.id == id)
+        .and_then(|a| a.install_dir)
+        .map(std::path::PathBuf::from);
+    let addon_root = match custom_dir {
+        Some(dir) => dir,
+        None => addons_dir(&app)?.join(sanitize_id(&id)?),
+    };
     let manifest_path = addon_root.join("plugin.manifest.json");
     let raw = std::fs::read_to_string(&manifest_path).map_err(|e| e.to_string())?;
     let manifest: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
@@ -1338,10 +1513,16 @@ const MAX_LOG_CATCHUP_BYTES: u64 = 2 * 1024 * 1024;
 /// will be less than `from_byte` and the caller should reset its offset.
 #[tauri::command]
 async fn read_log_tail(path: String, from_byte: u64) -> Result<LogTailResult, String> {
+    tauri::async_runtime::spawn_blocking(move || read_log_tail_blocking(&path, from_byte))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn read_log_tail_blocking(path: &str, from_byte: u64) -> Result<LogTailResult, String> {
     use std::fs::File;
     use std::io::{Read, Seek, SeekFrom};
 
-    let mut file = File::open(&path).map_err(|e| e.to_string())?;
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
     let file_size = file.metadata().map_err(|e| e.to_string())?.len();
 
     if from_byte >= file_size {
@@ -1352,13 +1533,9 @@ async fn read_log_tail(path: String, from_byte: u64) -> Result<LogTailResult, St
     let start = if capped { file_size - MAX_LOG_CATCHUP_BYTES } else { from_byte };
     file.seek(SeekFrom::Start(start)).map_err(|e| e.to_string())?;
     let mut buf = Vec::with_capacity((file_size - start) as usize);
-    // Stop at the size read above, so bytes the game appends meanwhile are
-    // left for the next poll rather than read now and again then.
     file.take(file_size - start).read_to_end(&mut buf).map_err(|e| e.to_string())?;
 
-    // A capped read starts mid-line; drop that partial line.
     let skip = if capped { buf.iter().position(|&b| b == b'\n').map_or(buf.len(), |i| i + 1) } else { 0 };
-    // Leave a line the game is still writing for the next poll.
     let end = buf.iter().rposition(|&b| b == b'\n').map_or(skip, |i| (i + 1).max(skip));
 
     let lines = buf[skip..end]
@@ -1512,13 +1689,11 @@ fn detect_build_folder(app: AppHandle, game: String) -> Option<String> {
 #[tauri::command]
 async fn fetch_pobb_code(build_id: String) -> Result<String, String> {
     let url = format!("https://pobb.in/{}/raw", build_id);
-    let client = reqwest::Client::builder()
-        .user_agent("ExileCompass/1.0")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = http_client_redirects()?;
 
     let response = client
         .get(&url)
+        .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
         .map_err(|e| format!("Network error fetching pobb.in: {e}"))?;
@@ -1549,7 +1724,7 @@ fn unix_ms(time: std::time::SystemTime) -> Option<u64> {
 }
 
 /// Reads a body but gives up at the first chunk past `max`, so a huge or endless response never fills memory.
-async fn read_body_capped(
+pub(crate) async fn read_body_capped(
     mut response: reqwest::Response,
     max: usize,
     too_large: &str,
@@ -1567,28 +1742,15 @@ async fn read_body_capped(
     Ok(body)
 }
 
-/// Plain HTTPS GET for an add-on panel. Sandboxed panels have an opaque
-/// origin, so any API without CORS headers (poe.ninja, …) is unreachable from
-/// them; the Svelte bridge checks the add-on's `network.fetch:<host>`
-/// permission before calling this. No redirects, so a permitted host can't
-/// bounce the request somewhere else.
 #[tauri::command]
 async fn addons_fetch_text(url: String) -> Result<AddonFetchResponse, String> {
     if !url.starts_with("https://") {
         return Err("Only https:// URLs are allowed".to_string());
     }
-    let client = reqwest::Client::builder()
-        .user_agent(concat!(
-            "ExileCompass/",
-            env!("CARGO_PKG_VERSION"),
-            " (https://github.com/juddisjudd/exilecompass)"
-        ))
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = http_client_no_redirect()?;
     let response = client
         .get(&url)
+        .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
         .map_err(|e| format!("Network error: {e}"))?;
@@ -1647,21 +1809,11 @@ async fn addons_request(
         return Err("Request body too large".to_string());
     }
 
-    let client = reqwest::Client::builder()
-        .user_agent(concat!(
-            "ExileCompass/",
-            env!("CARGO_PKG_VERSION"),
-            " (https://github.com/juddisjudd/exilecompass)"
-        ))
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = http_client_no_redirect()?;
 
-    // Host-set so the traffic stays attributable to ExileCompass; the
-    // allowlist below keeps an add-on from overriding it.
     let mut request = client
         .request(method, &url)
+        .timeout(std::time::Duration::from_secs(20))
         .header("X-Powered-By", "ExileCompass");
     for (name, value) in headers.unwrap_or_default() {
         let lower = name.trim().to_ascii_lowercase();
@@ -1731,24 +1883,36 @@ fn addon_image_cache_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> 
     Ok(dir)
 }
 
-fn is_fresh(path: &std::path::Path) -> bool {
+fn is_within_ttl(path: &std::path::Path, ttl: std::time::Duration) -> bool {
     std::fs::metadata(path)
         .and_then(|m| m.modified())
-        .map(|t| t.elapsed().map(|age| age < ADDON_IMAGE_CACHE_TTL).unwrap_or(true))
+        .map(|t| t.elapsed().map(|age| age < ttl).unwrap_or(true))
         .unwrap_or(false)
+}
+
+fn is_fresh(path: &std::path::Path) -> bool {
+    is_within_ttl(path, ADDON_IMAGE_CACHE_TTL)
+}
+
+fn sweep_cache_dir(dir: &std::path::Path, ttl: std::time::Duration) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() && !is_within_ttl(&path, ttl) {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
 }
 
 /// Drop expired cache files. Once per process is enough — the cache is small.
 fn sweep_image_cache(dir: &std::path::Path) {
     static SWEPT: std::sync::Once = std::sync::Once::new();
     SWEPT.call_once(|| {
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_file() && !is_fresh(&path) {
-                    let _ = std::fs::remove_file(&path);
-                }
-            }
+        sweep_cache_dir(dir, ADDON_IMAGE_CACHE_TTL);
+        let text_dir = dir.join("text");
+        if text_dir.is_dir() {
+            sweep_cache_dir(&text_dir, std::time::Duration::from_secs(ADDON_TEXT_CACHE_MAX_AGE));
         }
     });
 }
@@ -1779,18 +1943,10 @@ async fn addons_fetch_image(app: AppHandle, url: String) -> Result<String, Strin
         let _ = std::fs::remove_file(&path);
     }
 
-    let client = reqwest::Client::builder()
-        .user_agent(concat!(
-            "ExileCompass/",
-            env!("CARGO_PKG_VERSION"),
-            " (https://github.com/juddisjudd/exilecompass)"
-        ))
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = http_client_no_redirect()?;
     let response = client
         .get(&url)
+        .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
         .map_err(|e| format!("Network error: {e}"))?;
@@ -1808,30 +1964,23 @@ async fn addons_fetch_image(app: AppHandle, url: String) -> Result<String, Strin
         .find(|(m, _)| *m == mime)
         .ok_or_else(|| format!("Not an image ({mime})"))?;
     let bytes = read_body_capped(response, ADDON_IMAGE_MAX_BYTES, "Image too large").await?;
-    let _ = std::fs::write(dir.join(format!("{key}.{ext}")), &bytes);
+    let _ = write_file_atomic(&dir.join(format!("{key}.{ext}")), &bytes);
     Ok(format!("data:{mime};base64,{}", base64_encode(&bytes)))
 }
 
 const ADDON_TEXT_CACHE_MAX_AGE: u64 = 30 * 24 * 60 * 60;
 const ADDON_TEXT_MAX_BYTES: usize = 8 * 1024 * 1024;
 
-/// Stable per-URL cache filename. Same hashing as the image cache.
+/// Stable per-URL cache filename (FNV-1a 64-bit, independent of Rust toolchain version).
 fn addon_cache_key(url: &str) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    url.hash(&mut hasher);
-    format!("{:016x}", hasher.finish())
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in url.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
 }
 
-/// Disk-cached HTTPS GET for an add-on panel, `max_age_secs` old at most.
-///
-/// `addons_fetch_text` re-downloads on every call, which is fine for a small
-/// API response and wrong for a large static one: an add-on's storage is a
-/// single shared `settings.json` map, so a panel caching a megabyte of game
-/// data there would make every unrelated app setting write re-serialize it.
-/// The trade API's `/data/stats` is 849 KB and changes per patch, not per
-/// session — exactly the case `addons_fetch_image` already solves for icons.
-/// Only 200s are cached; anything else is passed straight back.
 #[tauri::command]
 async fn addons_fetch_cached(
     app: AppHandle,
@@ -1844,7 +1993,9 @@ async fn addons_fetch_cached(
     let max_age = std::time::Duration::from_secs(
         max_age_secs.unwrap_or(24 * 60 * 60).clamp(60, ADDON_TEXT_CACHE_MAX_AGE),
     );
-    let dir = addon_image_cache_dir(&app)?.join("text");
+    let cache_root = addon_image_cache_dir(&app)?;
+    sweep_image_cache(&cache_root);
+    let dir = cache_root.join("text");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{}.txt", addon_cache_key(&url)));
 
@@ -1856,20 +2007,14 @@ async fn addons_fetch_cached(
         }
     }
 
-    let client = reqwest::Client::builder()
-        .user_agent(concat!(
-            "ExileCompass/",
-            env!("CARGO_PKG_VERSION"),
-            " (https://github.com/juddisjudd/exilecompass)"
-        ))
-        .redirect(reqwest::redirect::Policy::none())
+    let client = http_client_no_redirect()?;
+    let response = match client
+        .get(&url)
         .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = match client.get(&url).send().await {
+        .send()
+        .await
+    {
         Ok(response) => response,
-        // A stale copy beats no copy when the network is down — the caller
-        // asked for data that changes per patch, not per minute.
         Err(e) => {
             return match std::fs::read_to_string(&path) {
                 Ok(body) => Ok(AddonFetchResponse { status: 200, body, fetched_at: cached_at }),
@@ -1881,7 +2026,7 @@ async fn addons_fetch_cached(
     let bytes = read_body_capped(response, ADDON_TEXT_MAX_BYTES, "Response too large").await?;
     let body = String::from_utf8_lossy(&bytes).into_owned();
     if status == 200 {
-        let _ = std::fs::write(&path, &body);
+        let _ = write_file_atomic(&path, body.as_bytes());
     }
     Ok(AddonFetchResponse { status, body, fetched_at: unix_ms(std::time::SystemTime::now()) })
 }
@@ -1988,17 +2133,18 @@ fn set_click_through(
 #[tauri::command]
 async fn create_widget_window(
     app: AppHandle,
+    state: State<'_, OverlayState>,
     label: String,
     widget: String,
-    x: Option<f64>,
-    y: Option<f64>,
+    x: Option<i32>,
+    y: Option<i32>,
 ) -> Result<(), String> {
     if app.get_webview_window(&label).is_some() {
         return Ok(());
     }
 
     let url = tauri::WebviewUrl::App(format!("widget?widget={widget}").into());
-    let mut builder = tauri::WebviewWindowBuilder::new(&app, &label, url)
+    let window = tauri::WebviewWindowBuilder::new(&app, &label, url)
         .title(APP_NAME)
         .inner_size(320.0, 260.0)
         .decorations(false)
@@ -2006,14 +2152,34 @@ async fn create_widget_window(
         .always_on_top(true)
         .resizable(true)
         .shadow(false)
-        .skip_taskbar(true);
+        .skip_taskbar(true)
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
 
-    builder = match (x, y) {
-        (Some(x), Some(y)) => builder.position(x, y),
-        _ => builder.center(),
-    };
+    if let (Some(px), Some(py)) = (x, y) {
+        let on_monitor = window
+            .available_monitors()
+            .map(|monitors| {
+                monitors.iter().any(|m| {
+                    let pos = m.position();
+                    let size = m.size();
+                    px < pos.x + size.width as i32
+                        && px + 320 > pos.x
+                        && py < pos.y + size.height as i32
+                        && py + 260 > pos.y
+                })
+            })
+            .unwrap_or(false);
+        if on_monitor {
+            let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
+        }
+    }
 
-    builder.build().map_err(|e| e.to_string())?;
+    let click_through = *state.click_through.lock().unwrap_or_else(|e| e.into_inner());
+    if click_through {
+        let _ = window.set_ignore_cursor_events(true);
+    }
     Ok(())
 }
 

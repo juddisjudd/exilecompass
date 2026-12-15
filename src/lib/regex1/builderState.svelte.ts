@@ -137,7 +137,7 @@ export const builder1 = {
   },
   set category(c: Category) {
     _category = c;
-    void ensureLoaded(c);
+    void ensureLoaded(c).catch(() => {});
   },
   get settings() {
     return _settings;
@@ -192,16 +192,19 @@ let initialized = false;
 export async function initBuilder1(): Promise<void> {
   if (initialized) return;
   initialized = true;
-  const [favRaw] = await Promise.all([persistGet(FAVORITES_KEY), ensureLoaded(_category)]);
-  if (favRaw) {
-    try {
-      // A favorite under a removed category would crash applyFavorite1 on defaultSettings().
-      _favorites = (JSON.parse(favRaw) as Favorite[]).filter((f) => CATEGORY_ORDER.includes(f.category));
-    } catch {
-      _favorites = [];
+  try {
+    const [favRaw] = await Promise.all([persistGet(FAVORITES_KEY), ensureLoaded(_category)]);
+    if (favRaw) {
+      try {
+        _favorites = (JSON.parse(favRaw) as Favorite[]).filter((f) => CATEGORY_ORDER.includes(f.category));
+      } catch {
+        _favorites = [];
+      }
     }
+    _favoritesLoaded = true;
+  } catch {
+    initialized = false;
   }
-  _favoritesLoaded = true;
 }
 
 // ── Generic array-selection helpers (used for the many "pick N named things"
@@ -249,7 +252,7 @@ export async function deleteFavorite1(id: number): Promise<void> {
 // re-selected as individual checkboxes.
 export function applyFavorite1(fav: Favorite): void {
   _category = fav.category;
-  void ensureLoaded(fav.category);
+  void ensureLoaded(fav.category).catch(() => {});
   const fresh = defaultSettings();
   const catSettings = fresh[fav.category];
   catSettings.resultSettings.customText = fav.regex;

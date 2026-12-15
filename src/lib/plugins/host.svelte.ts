@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { SvelteSet } from 'svelte/reactivity';
 
 export type AddonsSection = 'installed' | 'discover' | 'updates' | 'permissions' | 'diagnostics' | 'panel';
 export type PluginTrust = 'verified' | 'unverified';
@@ -41,6 +42,7 @@ let _refreshing = $state(false);
 let _registryFetchedAt = $state(0);
 let _error = $state('');
 let _activePanelAddonId = $state<string | null>(null);
+const _busyIds = new SvelteSet<string>();
 
 export const addonsHost = {
   get section() {
@@ -70,6 +72,9 @@ export const addonsHost = {
   },
   get activePanelAddonId() {
     return _activePanelAddonId;
+  },
+  isBusy(id: string) {
+    return _busyIds.has(id);
   },
 };
 
@@ -169,26 +174,40 @@ export async function initAddonsHost(): Promise<void> {
   _loading = false;
 }
 
-export async function toggleAddonEnabled(id: string): Promise<void> {
-  const existing = _installed.find((addon) => addon.id === id);
-  if (!existing) return;
+async function withAddonLock(id: string, fn: () => Promise<void>): Promise<void> {
+  if (_busyIds.has(id)) return;
+  _busyIds.add(id);
   try {
-    await invoke('addons_set_enabled', { id, enabled: !existing.enabled });
-    await refreshInstalledAddons();
-  } catch {
-    _error = 'Failed to toggle add-on state.';
+    await fn();
+  } finally {
+    _busyIds.delete(id);
   }
 }
 
+export async function toggleAddonEnabled(id: string): Promise<void> {
+  await withAddonLock(id, async () => {
+    const existing = _installed.find((addon) => addon.id === id);
+    if (!existing) return;
+    try {
+      await invoke('addons_set_enabled', { id, enabled: !existing.enabled });
+      await refreshInstalledAddons();
+    } catch {
+      _error = 'Failed to toggle add-on state.';
+    }
+  });
+}
+
 export async function toggleAddonPinned(id: string): Promise<void> {
-  const existing = _installed.find((addon) => addon.id === id);
-  if (!existing) return;
-  try {
-    await invoke('addons_set_pinned', { id, pinned: !existing.pinned });
-    await refreshInstalledAddons();
-  } catch {
-    _error = 'Failed to pin add-on.';
-  }
+  await withAddonLock(id, async () => {
+    const existing = _installed.find((addon) => addon.id === id);
+    if (!existing) return;
+    try {
+      await invoke('addons_set_pinned', { id, pinned: !existing.pinned });
+      await refreshInstalledAddons();
+    } catch {
+      _error = 'Failed to pin add-on.';
+    }
+  });
 }
 
 /** Enabled, pinned add-ons that contribute a panel — surfaced as top-level tabs. */
@@ -197,12 +216,14 @@ export function pinnedPanelAddons(): InstalledAddon[] {
 }
 
 export async function uninstallAddon(id: string): Promise<void> {
-  try {
-    await invoke('addons_uninstall', { id });
-    await refreshInstalledAddons();
-  } catch {
-    _error = 'Failed to uninstall add-on.';
-  }
+  await withAddonLock(id, async () => {
+    try {
+      await invoke('addons_uninstall', { id });
+      await refreshInstalledAddons();
+    } catch {
+      _error = 'Failed to uninstall add-on.';
+    }
+  });
 }
 
 export async function installAddonFromManifest(path: string, source: 'manual' | 'registry'): Promise<void> {
@@ -215,16 +236,16 @@ export async function installAddonFromManifest(path: string, source: 'manual' | 
 }
 
 export async function installAddonFromRegistry(id: string): Promise<void> {
-  const addon = _discover.find((item) => item.id === id);
-  if (!addon) return;
+  await withAddonLock(id, async () => {
+    const addon = _discover.find((item) => item.id === id);
+    if (!addon) return;
 
-  _error = '';
-  try {
-    // Backend downloads the addon's GitHub release zip (derived from repoUrl +
-    // latestVersion), extracts + validates it, then records the install.
-    await invoke('addons_install_from_registry', { id });
-    await refreshInstalledAddons();
-  } catch (e) {
-    _error = typeof e === 'string' ? e : `Failed to install ${id}.`;
-  }
+    _error = '';
+    try {
+      await invoke('addons_install_from_registry', { id });
+      await refreshInstalledAddons();
+    } catch (e) {
+      _error = typeof e === 'string' ? e : `Failed to install ${id}.`;
+    }
+  });
 }

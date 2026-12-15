@@ -39,6 +39,7 @@
   import {
     initWatcherForFile,
     loadWatcherState,
+    saveWatcherState,
     clearWatcherState,
     pollLog,
     type LogWatcherState,
@@ -246,39 +247,50 @@
   // so calling them here preserves "timer restored before watcher state
   // enables polling" without duplicating work.
   $effect(() => {
-    void gameMode.current; // reactive dependency only — see note above
+    void gameMode.current; // reactive dependency only — re-read after loadGameMode settles
+    let effectCancelled = false;
+    logFilePath = '';
+    logWatcherState = null;
+    logWatcherArea.current = '';
+    lastAreaId = null;
     (async () => {
       await loadGameMode();
+      if (effectCancelled) return;
       const game = gameMode.current;
-      await campaignTimer.load();
-      await poe1CampaignTimer.load();
-      await timerMode.load();
-      await manualTimer.load();
+      await Promise.all([
+        campaignTimer.load(),
+        poe1CampaignTimer.load(),
+        timerMode.load(),
+        manualTimer.load(),
+      ]);
+      if (effectCancelled) return;
       campaignProgress.load();
       permanentRewards.load();
       loadCampaignAutoProgress();
       loadActiveCharacter(game);
       let path = await persistGet(logFileKey(game));
+      if (effectCancelled) return;
       if (!path && !legacyLogPathMigrated) {
-        // One-time migration from the pre-PoE1 flat key (shared by both
-        // games before this per-game split existed). Whichever game the
-        // legacy value actually belonged to isn't recorded anywhere, so the
-        // best signal available is "whichever game is active once gameMode
-        // has settled" — claimed synchronously (before any further await)
-        // so a second near-simultaneous effect run can't also adopt it.
         legacyLogPathMigrated = true;
         const legacy = await persistGet(LOG_FILE_STORAGE_KEY_LEGACY);
+        if (effectCancelled) return;
         if (legacy) {
           path = legacy;
           await persistSet(logFileKey(game), legacy);
           await persistRemove(LOG_FILE_STORAGE_KEY_LEGACY);
+          if (effectCancelled) return;
         }
       }
+      const watcher = await loadWatcherState(game);
+      if (effectCancelled) return;
       logFilePath = path ?? '';
-      logWatcherState = await loadWatcherState(game);
+      logWatcherState = watcher;
       logWatcherArea.current = '';
       lastAreaId = null;
     })();
+    return () => {
+      effectCancelled = true;
+    };
   });
   let hotkeyError = $state('');
   let autoAttachInFlight = false;
@@ -988,8 +1000,8 @@
     refreshPoe1Builds();
   }
 
-  function handlePoe1Remove(id: string) {
-    removePoe1Build(id);
+  async function handlePoe1Remove(id: string) {
+    await removePoe1Build(id);
     refreshPoe1Builds();
   }
 
@@ -1136,7 +1148,7 @@
       if (buildFolder) await refreshBuildFiles();
     })();
 
-    void syncAllGlobalShortcuts(hotkeyBindings);
+    void syncAllGlobalShortcuts(hotkeyBindings, () => cancelled);
 
     const syncOverlayAttachment = async () => {
       if (cancelled || autoAttachInFlight) return;
@@ -1179,22 +1191,36 @@
     syncOverlayAttachment();
     pollTimer = setInterval(syncOverlayAttachment, 1000);
 
-    // Log file polling — runs every 2 s, independent of game detection
     let logPollInFlight = false;
     const syncLog = async () => {
       if (cancelled || logPollInFlight || !logFilePath || !logWatcherState) return;
       logPollInFlight = true;
       try {
+        const polledGame = gameMode.current;
+        const polledPath = logFilePath;
         const polledState = logWatcherState;
-        const { ids, scenes, areaId, areaIdEvents, dialogue, levelUps, state } = await pollLog(logFilePath, polledState, permanentRewards.collected, logWatcherArea, gameMode.current);
-        // A new log file or game switch mid-read replaced the state; this result is stale.
-        if (logWatcherState !== polledState) return;
+        const {
+          ids, scenes, areaId, areaIdEvents, dialogue, levelUps, nextArea, shouldPersist, state,
+        } = await pollLog(polledPath, polledState, permanentRewards.collected, logWatcherArea.current);
+        if (
+          cancelled ||
+          gameMode.current !== polledGame ||
+          logFilePath !== polledPath ||
+          logWatcherState !== polledState
+        ) return;
+        logWatcherArea.current = nextArea;
         logWatcherState = state;
-        // Feed transitions to whichever game's campaign timer is active (works
-        // even if the rewards/timer tab isn't mounted): PoE2 splits off
-        // [SCENE] names, PoE1 off area-id act prefixes (no scene-name table).
-        if (gameMode.current === 'poe1') {
-          for (const e of areaIdEvents) poe1CampaignTimer.handleAreaId(e.areaId, e.timeMs);
+        if (shouldPersist) await saveWatcherState(state, polledGame);
+        if (polledGame === 'poe1') {
+          for (const e of areaIdEvents) {
+            poe1CampaignTimer.handleAreaId(e.areaId, e.timeMs);
+            advanceLevelingEdge(e.areaId);
+          }
+          if (areaId && areaId !== lastAreaId) {
+            lastAreaId = areaId;
+            void persistSet(ACT_DECODER_ZONE_KEY, areaId);
+            void emit('ec-act-decoder-zone', { areaId });
+          }
         } else {
           for (const s of scenes) {
             campaignTimer.handleScene(s.scene, s.timeMs);
@@ -1204,20 +1230,6 @@
           permanentRewards.autoMark(ids);
         }
         for (const l of levelUps) handleActiveCharacterLevelUp(l.name, l.cls, l.level);
-        // Act-Decoder widget window(s) can't share in-memory state with the
-        // main window — broadcast zone changes as a Tauri event, and persist
-        // the current zone too, since a widget opened *after* this fires
-        // would otherwise never learn the zone until the next change (events
-        // aren't replayed for late subscribers).
-        if (areaId && areaId !== lastAreaId) {
-          lastAreaId = areaId;
-          void persistSet(ACT_DECODER_ZONE_KEY, areaId);
-          void emit('ec-act-decoder-zone', { areaId });
-        }
-        // Leveling guide "you are here" position tracking — same-window
-        // state (unlike Act-Decoder), so this can call straight into
-        // levelingRoute.svelte.ts with no event/persist bridging needed.
-        if (areaId && gameMode.current === 'poe1') advanceLevelingEdge(areaId);
       } catch {
         /* file may not exist yet */
       } finally {
@@ -1252,21 +1264,24 @@
           } catch { /* best effort */ }
         }, 400);
       };
-      unlistenMoved = await win.onMoved(saveBounds);
-      unlistenResized = await win.onResized(saveBounds);
+      const moved = await win.onMoved(saveBounds);
+      if (cancelled) moved(); else unlistenMoved = moved;
+      const resized = await win.onResized(saveBounds);
+      if (cancelled) resized(); else unlistenResized = resized;
     })();
 
     // Auto-hide triggers — backend keyboard hook emits `overlay-trigger` when a
     // configured game keybind is pressed while PoE2 is focused.
     let unlistenTrigger: (() => void) | undefined;
     (async () => {
-      unlistenTrigger = await listen('overlay-trigger', () => {
+      const h = await listen('overlay-trigger', () => {
         if (triggerConfig.mode === 'toggle') {
           void toggleHidden();
         } else {
           void setHidden(true);
         }
       });
+      if (cancelled) h(); else unlistenTrigger = h;
     })();
 
     // Voice commands — the Rust listener thread emits `voice-command` (phrase
@@ -1276,22 +1291,25 @@
     let unlistenVoiceStopped: (() => void) | undefined;
     let unlistenVoiceLevel: (() => void) | undefined;
     (async () => {
-      unlistenVoiceCommand = await listen<string>('voice-command', (event) => {
+      const h1 = await listen<string>('voice-command', (event) => {
         handleVoiceCommand(event.payload);
       });
-      unlistenVoiceStopped = await listen<string>('voice-listening-stopped', (event) => {
+      if (cancelled) h1(); else unlistenVoiceCommand = h1;
+      const h2 = await listen<string>('voice-listening-stopped', (event) => {
         markVoiceListeningStopped(event.payload ?? '');
       });
-      unlistenVoiceLevel = await listen<number>('voice-recording-level', (event) => {
+      if (cancelled) h2(); else unlistenVoiceStopped = h2;
+      const h3 = await listen<number>('voice-recording-level', (event) => {
         setVoiceMicLevel(event.payload);
       });
+      if (cancelled) h3(); else unlistenVoiceLevel = h3;
     })();
 
     // Native file drag-and-drop — drop a .build/.json file anywhere to import it
     let unlistenDrop: (() => void) | undefined;
     (async () => {
       const isBuildFile = (x: string) => /\.(build|json)$/i.test(x);
-      unlistenDrop = await getCurrentWebview().onDragDropEvent((event) => {
+      const h = await getCurrentWebview().onDragDropEvent((event) => {
         const p = event.payload;
         if (p.type === 'enter') {
           buildDragOver = p.paths.some(isBuildFile);
@@ -1303,6 +1321,7 @@
           if (file) importDroppedFile(file);
         }
       });
+      if (cancelled) h(); else unlistenDrop = h;
     })();
 
     return () => {
@@ -1364,7 +1383,11 @@
   // action id → currently registered accelerator
   const registeredGlobals = new Map<HotkeyActionId, string>();
 
-  async function syncGlobalShortcut(action: HotkeyActionId, combo: string) {
+  async function syncGlobalShortcut(
+    action: HotkeyActionId,
+    combo: string,
+    isCancelled?: () => boolean,
+  ) {
     const handler = GLOBAL_ACTIONS[action];
     if (!handler) return;
 
@@ -1381,43 +1404,51 @@
       }
       return;
     }
-    if (prev === accelerator) return; // already bound as-is
+    if (prev === accelerator) return;
     if (comboBlocksTyping(combo)) {
       throw new Error(`${m.error_hotkey_blocks_typing()} ${combo}`);
     }
+    if (isCancelled?.()) return;
 
     if (await isGlobalShortcutRegistered(accelerator)) {
       try { await unregisterGlobalShortcut(accelerator); } catch { /* ignore */ }
     }
+    if (isCancelled?.()) return;
     try {
       await registerGlobalShortcut(accelerator, (event) => {
         if (event.state !== 'Pressed') return;
         void handler();
       });
     } catch {
-      // The accelerator can still be registered in the backend even when the
-      // JS-side `isGlobalShortcutRegistered` check above returns false — e.g.
-      // after a dev HMR reload that resets frontend state but not the Rust
-      // plugin. That makes a fresh register throw "HotKey already registered".
-      // Force-clear it and retry once.
       try { await unregisterGlobalShortcut(accelerator); } catch { /* ignore */ }
       await registerGlobalShortcut(accelerator, (event) => {
         if (event.state !== 'Pressed') return;
         void handler();
       });
     }
+    if (isCancelled?.()) {
+      try { await unregisterGlobalShortcut(accelerator); } catch { /* ignore */ }
+      return;
+    }
     registeredGlobals.set(action, accelerator);
   }
 
-  async function syncAllGlobalShortcuts(bindings: HotkeyBindings) {
-    for (const action of Object.keys(GLOBAL_ACTIONS) as HotkeyActionId[]) {
+  async function syncAllGlobalShortcuts(bindings: HotkeyBindings, isCancelled?: () => boolean) {
+    const actions = Object.keys(GLOBAL_ACTIONS) as HotkeyActionId[];
+    // Unregister every changing combo first so swapping two actions never unregisters the newly bound one.
+    for (const action of actions) {
+      const nextAccel = toGlobalShortcutAccelerator(bindings[action]);
+      const prev = registeredGlobals.get(action);
+      if (prev && prev !== nextAccel) {
+        try { await unregisterGlobalShortcut(prev); } catch { /* ignore */ }
+        registeredGlobals.delete(action);
+      }
+    }
+    for (const action of actions) {
+      if (isCancelled?.()) return;
       try {
-        await syncGlobalShortcut(action, bindings[action]);
+        await syncGlobalShortcut(action, bindings[action], isCancelled);
       } catch (e) {
-        // Previously silent for every action except click-through — a failed
-        // registration (e.g. the OS still holding the combo from a prior
-        // process that didn't shut down cleanly) looked identical to "the
-        // hotkey does nothing," with no way to tell the two apart.
         if (action === 'toggleClickThrough') {
           hotkeyError = `${m.error_failed_register_clickthrough_hotkey()} ${String(e)}`;
         } else {
@@ -1540,6 +1571,7 @@
     const next: HotkeyBindings = { ...hotkeyBindings };
     const seen: Record<string, HotkeyActionId | undefined> = {};
     for (const action of HOTKEY_ACTIONS) {
+      const visible = !action.game || action.game === gameMode.current;
       const normalized = normalizeHotkeyCombo(hotkeyDrafts[action.id]);
       if (!normalized) {
         hotkeyError = `${m.error_invalid_hotkey_for()} ${getHotkeyDescription(action.id)}`;
@@ -1549,12 +1581,14 @@
         hotkeyError = `${m.error_hotkey_blocks_typing()} ${getHotkeyDescription(action.id)} (${normalized})`;
         return;
       }
-      const existing = seen[normalized];
-      if (existing) {
-        hotkeyError = `${m.error_duplicate_hotkey()} ${normalized} (${getHotkeyDescription(existing)} / ${getHotkeyDescription(action.id)})`;
-        return;
+      if (visible) {
+        const existing = seen[normalized];
+        if (existing) {
+          hotkeyError = `${m.error_duplicate_hotkey()} ${normalized} (${getHotkeyDescription(existing)} / ${getHotkeyDescription(action.id)})`;
+          return;
+        }
+        seen[normalized] = action.id;
       }
-      seen[normalized] = action.id;
       next[action.id] = normalized;
     }
     hotkeyError = '';
@@ -1677,8 +1711,8 @@
     void clearWatcherState(gameMode.current);
   }
 
-  async function runBuildImport(text: string) {
-    if (!text.trim()) return;
+  async function runBuildImport(text: string): Promise<boolean> {
+    if (!text.trim() || pobImporting) return false;
     pobImporting = true;
     pobError = '';
     pobSuccess = false;
@@ -1689,15 +1723,17 @@
       pobSuccess = true;
       pobInput = '';
       setTimeout(() => (pobSuccess = false), 3000);
+      return true;
     } catch (e) {
       pobError = String(e).replace(/^Error:\s*/, '');
+      return false;
     } finally {
       pobImporting = false;
     }
   }
 
   function handlePobImport() {
-    runBuildImport(pobInput);
+    void runBuildImport(pobInput);
   }
 
   async function chooseBuildFile() {
@@ -1723,13 +1759,11 @@
   async function importDroppedFile(path: string) {
     try {
       const text = await invoke<string>('read_text_file', { path });
-      await runBuildImport(text);
-      if (pobBuild) mainView = 'build';
+      const ok = await runBuildImport(text);
+      if (ok) mainView = 'build';
     } catch (e) {
       pobError = String(e).replace(/^Error:\s*/, '');
     } finally {
-      // A native OS drag-drop can leave the WebView without input focus; restore
-      // it so clicks keep registering after the import.
       try { await getCurrentWindow().setFocus(); } catch { /* best effort */ }
     }
   }
@@ -1788,12 +1822,11 @@
     void persistRemove(BUILD_FOLDER_KEY);
   }
 
-  /** Load a `.build` file chosen from the folder picker as the active build. */
   async function loadBuildFromFolder(path: string) {
     try {
       const text = await invoke<string>('read_text_file', { path });
-      await runBuildImport(text);
-      if (pobBuild) {
+      const ok = await runBuildImport(text);
+      if (ok) {
         activeBuildPath = path;
         await persistSet(BUILD_ACTIVE_PATH_KEY, path);
         mainView = 'build';
@@ -2481,8 +2514,8 @@
                   <p class="inline-error">{m.account_expired()}</p>
                 {/if}
                 <div class="settings-actions">
-                  <button class="btn btn-primary" type="button" onclick={() => void account.beginLink()}>
-                    {m.account_connect()}
+                  <button class="btn btn-primary" type="button" disabled={account.linking} onclick={() => void account.beginLink()}>
+                    {account.linking ? '...' : m.account_connect()}
                   </button>
                 </div>
               {/if}

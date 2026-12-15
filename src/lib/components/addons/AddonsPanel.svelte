@@ -230,8 +230,12 @@
       return;
     }
     if (d.__ec === 'req' && cur) {
-      const reply = (result?: unknown, error?: string) =>
-        iframeEl?.contentWindow?.postMessage({ __ec: 'res', id: d.id, result, error }, '*');
+      const sourceWin = e.source as Window | null;
+      const reqAddonId = cur.id;
+      const reply = (result?: unknown, error?: string) => {
+        if (!sourceWin || iframeEl?.contentWindow !== sourceWin || addon?.id !== reqAddonId) return;
+        sourceWin.postMessage({ __ec: 'res', id: d.id, result, error }, '*');
+      };
       try {
         const key = String(d.params?.key ?? '');
         if (d.method === 'storage.get') {
@@ -377,23 +381,28 @@
     iframeEl?.contentWindow?.postMessage({ __ec: 'event', name: 'game.changed', game }, '*');
   });
 
-  // (Re)load the panel bundle whenever the active, enabled addon changes.
-  // The {#key} block remounts the iframe per addon, so a fresh `ready` fires.
+  // Keyed on id/version/showHeader (not the addon object ref) so a registry refresh never resets a live iframe.
   $effect(() => {
-    const cur = addon;
+    const id = addon?.id ?? null;
+    const enabled = addon?.enabled ?? false;
+    const version = addon?.version ?? '';
+    const header = showHeader;
+    void version;
+    void header;
+
     panelCode = null;
     frameReady = false;
     inited = false;
     errorMsg = '';
 
-    if (!cur || !cur.enabled) {
+    if (!id || !enabled) {
       status = 'idle';
       return;
     }
 
     status = 'loading';
     let cancelled = false;
-    invoke<{ code: string; title: string }>('addons_read_panel', { id: cur.id })
+    invoke<{ code: string; title: string }>('addons_read_panel', { id })
       .then((payload) => {
         if (cancelled) return;
         panelCode = payload.code;
@@ -433,7 +442,7 @@
       <div class="empty error">{errorMsg}</div>
     {:else}
       <div class="frame-wrap">
-        {#key addon.id}
+        {#key `${addon.id}@${addon.version}:${showHeader ? 1 : 0}`}
           <iframe
             bind:this={iframeEl}
             class="panel-frame"
