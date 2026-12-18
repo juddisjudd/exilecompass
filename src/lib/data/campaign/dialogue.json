@@ -5,6 +5,7 @@
   ],
   "riv_2": [
     "Mortimer: You there! Please, aid us!",
+    "Mortimer: Foundling! We need your strength!",
     "The Bloated Miller: Saw you in half!",
     "Mortimer: Well done! Please come inside."
   ],
@@ -21,39 +22,57 @@
     "The Rust King: For the clan!",
     "The Rust King: Interloper!"
   ],
+  "grr_2": ["Una: What happened here...?"],
+  "grt_1": ["Una: The old magicks still thrive!"],
   "cem_1": ["Lachlann the Lost: Quickly! My family has been abducted!"],
   "cem_2": [
     "Draven, the Eternal Praetor: You will have eternity to regret your intrusion here!",
-    "Draven, the Eternal Praetor: Rend your soul!"
+    "Draven, the Eternal Praetor: Your soul will be quite the trophy...",
+    "Draven, the Eternal Praetor: Rend your soul!",
+    "Draven, the Eternal Praetor: The spirits hunger!"
   ],
   "cem_4": [
     "Asinia, the Praetor's Consort: You will never leave this place!",
-    "Asinia, the Praetor's Consort: Rite of the Fourth Moon!"
+    "Asinia, the Praetor's Consort: Rite of the Fourth Moon!",
+    "Asinia, the Praetor's Consort: My love, I call to you!",
+    "Asinia, the Praetor's Consort: Bow before me!"
   ],
   "cem_5": [
+    "Lachlann the Lost: You have the keys?",
     "Lachlann the Lost: You... you did it?",
+    "Lachlann the Lost: At last! It's open!",
+    "Lachlann of Endless Lament: My rage burns!",
     "Lachlann of Endless Lament: Feel the chill of the grave!"
   ],
   "hnt_1b": [
     "Delwyn: Oi! A word?",
+    "Delwyn: Hold up a moment!",
     "Delwyn: Straight to it, then! The hunt begins!"
   ],
   "hnt_2": ["Delwyn: Keep on 'em!"],
-  "fry_1": ["The King in the Mists: Ko leor... traveler."],
+  "fry_1": ["The King in the Mists: Ko leor..."],
   "fry_2": [
     "The King in the Mists: You have your audience, traveller!",
     "The King in the Mists: Thorngrip!",
+    "The King in the Mists: The Wildwood's power... is mine!",
     "The King in the Mists: We will meet again..."
   ],
   "ogv_3": [
+    "Leitis: They've all gone mad!",
     "Leitis: Please!",
     "The Executioner: No escape... Not this time.",
+    "The Executioner: Your luck has run out, foundling.",
+    "The Executioner: GET DOWN HERE!",
     "The Executioner: The Guillotine... drops!"
   ],
-  "om_1": ["Count Geonor: The time is nigh! Our triumph is at hand!"],
+  "om_1": [
+    "Count Geonor: You can rest when you're dead. Keep digging!",
+    "Count Geonor: The time is nigh! Our triumph is at hand!"
+  ],
   "om_2": [
     "The Countess: Husband, this interloper has the power we need!",
     "Count Geonor: No noose this time.",
+    "Geonor, the Putrid Wolf: I smell your blood...",
     "Geonor, the Putrid Wolf: The air grows colder...",
     "The Hooded One: Allow me to clear your mind"
   ],
@@ -61,9 +80,10 @@
 
   "vst_1": ["Mortimer: Well, sir... We have arrived. The Vastiri awaits."],
   "mm_1": [
-    "Rudja, Dread Engineer: Sand and steel... Fire and iron...",
-    "Rudja, Dread Engineer: Insane? Perhaps that is true!",
-    "Rudja, Dread Engineer: Burn, oppressors!"
+    "Risu, Faridun Defector: Help me! She's insane!",
+    "Rudja, the Dread Engineer: Sand and steel... Fire and iron...",
+    "Rudja, the Dread Engineer: Insane? Perhaps that is true!",
+    "Rudja, the Dread Engineer: Burn, oppressors!"
   ],
   "mm_2": ["Risu, Faridun Defector: Winds praise you!"],
   "hlg_1": [
@@ -93,21 +113,39 @@
     "Jamanra, the Risen King: The time of the Faridun is nigh!"
   ],
   "drd_1": [
+    "Sekhema Asala: Give no quarter!",
     "Sekhema Asala: Ready yourself. We must prevail, no matter what!",
     "Jamanra, the Abomination: Ahh... the Sekhema of the Ardura.",
     "Jamanra, the Abomination: The Era of the Faridun is now!",
-    "Sekhema Asala: It is done."
+    "Jamanra, the Abomination: We will have blood!"
   ],
+  "drd_2": ["Sekhema Asala: It is done."],
 
-  "mch_3": ["BlackJaw: Blackjaw... awakens."],
+  "mch_3": [
+    "BlackJaw: Blackjaw... awakens.",
+    "BlackJaw: You dare disturb me?",
+    "BlackJaw: Meet... your... doom!"
+  ],
   "azk_3": [
     "Ignagduk, the Bog Witch: Ackhh-tack, pok ta!",
     "Ignagduk, the Bog Witch: Wak takh, kaal!"
   ],
-  "apx_2": ["Queen of Filth: We share a love of gold..."],
+  "mlv_1": [
+    "Mektul, the Forgemaster: May the riches of the Vaal... melt your flesh...",
+    "Mektul, the Forgemaster: Molten rupture!",
+    "Mektul, the Forgemaster: Kamasa... give me strength!",
+    "Mektul, the Forgemaster: The forge now burns brighter..."
+  ],
+  "apx_2": [
+    "The Queen of Filth: We share a love of gold...",
+    "The Queen of Filth: Come to bathe with me?",
+    "The Queen of Filth: Brethren, to me!",
+    "The Queen of Filth: Flatten!"
+  ],
   "tpm_2": [
     "Ketzuli, High Priest of the Sun: We humbly await your return, oh Great Kopec!",
-    "Ketzuli, High Priest of the Sun: Let the sun curl your flesh!"
+    "Ketzuli, High Priest of the Sun: Let the sun curl your flesh!",
+    "Ketzuli, High Priest of the Sun: The heat radiates!"
   ],
   "tpm_3": ["Alva: Vaal ingenuity never ceases to amaze me..."],
   "utz_1": [
@@ -119,38 +157,48 @@
     "Viper Napuatzi: Which one of you activated the gate?"
   ],
   "cmb_1": [
-    "Doryani: The intruder is here?",
-    "Doryani: So... at the eve of the end",
-    "Doryani: Inevitable!"
+    "Doryani, Royal Thaumaturge: The intruder is here?",
+    "Doryani, Royal Thaumaturge: So... at the eve of the end",
+    "Doryani, Royal Thaumaturge: Survival requires brutal choices!",
+    "Doryani, Royal Thaumaturge: Inevitable!"
   ],
   "cmb_2": [
-    "Doryani: Hmm... the legacy of the Vaal must be protected",
+    "Alva: Your people cannot be saved.",
+    "Doryani, Royal Thaumaturge: Hmm... the legacy of the Vaal must be protected",
     "Alva: Best you start talking then."
   ],
-  "zge_1": ["Doryani: Now then—it is time we departed."],
+  "zge_1": [
+    "Doryani, Royal Thaumaturge: Now then—it is time we departed.",
+    "Doryani, Royal Thaumaturge: It begins..."
+  ],
   "zge_2": ["Alva: Help me get him through the gate!"],
 
   "kng_1": [
     "Alva: Wait a minute! Come back!",
+    "Alva: Ahhh, Kingsmarch!",
     "Alva: Do be careful out there!"
   ],
   "sng_2": [
     "Diamora, the Song of Death: Have you come to join my beloved?",
     "Diamora, the Song of Death: Admire me!"
   ],
+  "sng_3": ["Diamora, the Song of Death: We could have been... so much more."],
   "shk_2": [
     "Matiki: You there! Beat that bird senseless, will you?",
     "Matiki: Now I'm getting out of this bloody nest!"
   ],
   "sol_1": [
     "The Prisoner: Izaro... You traitor... Where are you!?",
+    "The Prisoner: Now... you... will... die!",
     "The Prisoner: Fear my undying will!"
   ],
   "sol_2": ["The Hooded One: Now, we must find the others. Make haste."],
   "vlc_2": [
+    "Matiki: You there! Save me from this bloody brute, will you?!",
     "Krutog, Lord of Kin: You don't bring sulphite?",
     "Krutog, Lord of Kin: I'll crush you!"
   ],
+  "vlc_3": ["Matiki: Open this bloody cage!"],
   "eye_1": [
     "Matiki: Ahh! There you are!",
     "Hinekora: Tough and fearless."
@@ -164,9 +212,9 @@
   "hll_1": ["Hinekora: Death is not the end. There is always another."],
   "hll_2": [
     "Navali: Hinekora has seen you. But now... one final challenge.",
-    "Yama The White: A challenger!",
-    "Yama The White: Ahhh! Okay, okay. Yama sees you. You are worthy."
+    "Yama The White: A challenger!"
   ],
+  "hll_3": ["Yama The White: Ahhh! Okay, okay. Yama sees you. You are worthy."],
   "anc_1": ["Navali: Step forth. Behold the Mother."],
   "jny_1": [
     "Freya Hartlin: Stop! Don't come near the circle!",
@@ -176,17 +224,26 @@
     "Captain Hartlin: None may leave this accursed island!",
     "Captain Hartlin: Discipline!"
   ],
+  "jny_3": ["Captain Hartlin: Do not... believe his lies..."],
   "jny_5": [
     "Freya Hartlin: Heh heh... thank you kindly... I am finally free!",
+    "The Raven: It was only a matter of time before someone like you played the hero.",
     "Strange Voice: This is all an illusion."
+  ],
+  "jny_6": ["The Raven: I hope you enjoy my parting gift."],
+  "pln_1": [
+    "Dannig: Further! Keep going.",
+    "Dannig: All done... Now the fun part. The detonation!"
   ],
   "ars_1": [
     "Missionary Lorandis: Your timing is quite remarkable, you know!",
     "Benedictus, First Herald of Utopia: Ahh... the meddler. In the flesh."
   ],
   "ars_3": [
+    "Vel Anxa, of the Order: Torvian! Deal with this defiler!",
     "Vel Anxa, of the Order: Torvian! Crush the intruder!",
-    "Vel Anxa, of the Order: Purge the unworthy!"
+    "Vel Anxa, of the Order: Purge the unworthy!",
+    "Vel Anxa, of the Order: Steel yourself!"
   ],
   "exc_1": [
     "The Countess: You really are becoming quite a nuisance...",
@@ -204,15 +261,156 @@
     "Makoru: Father!"
   ],
 
+  "ohb_1": ["The Hooded One: Ahhh! Such unbearable Corruption..."],
+  "ohb_2": ["Cedrus: You there! Stranger... get me down, will you?"],
+  "ohb_3": [
+    "Odyg, the Watch Sergeant: Fail me... and I'll feed you to the dogs.",
+    "Cedrus: Get ready, he won't go down easy...",
+    "Odyg, the Watch Sergeant: So... the heretic lives..."
+  ],
+  "ohb_5": [
+    "Cedrus: It could've been different, Odyg...",
+    "Cedrus: The hideaway's just up ahead."
+  ],
+  "hdw_1": [
+    "Cedrus: El! It's me... You here?",
+    "The Hooded One: You are not deceived."
+  ],
+  "hdw_4": ["Cedrus: You can reach the Slums from out the back."],
+  "slm_1": [
+    "Ursea, Matron of the Slumborn: Slave-born!",
+    "Ursea, Matron of the Slumborn: My dear child... Your time has come!"
+  ],
+  "plz_2": ["Cedrus: Ahh... the Grand Arena. What a dump."],
+  "arn_1": [
+    "Thrax, Cyclops of Trarthus: Come closer, little mouse!",
+    "Thrax, Cyclops of Trarthus: At last... a challenger!"
+  ],
+  "pnt_1": [
+    "The Hooded One: I can feel his presence within.",
+    "Innocence: Who approaches?"
+  ],
+  "pnt_3": [
+    "The Hooded One: We have much to speak of, brother.",
+    "The Hooded One: Keep moving forward."
+  ],
+  "bcr_1": ["Elwynian: I've read about this! Cursed blight..."],
+  "bcr_2": ["Elwynian: Let's not tell Cedrus about this little excursion, yeah?"],
+  "gdn_1": ["Anatolia, the Dawn Artist: I must achieve... perfection..."],
+  "fes_1": [
+    "Cedrus: Ahh blast!",
+    "Cedrus: I'll keep guard back here."
+  ],
+  "fes_2": [
+    "Elwynian: We're headed to the High Templar's estate.",
+    "Elwynian: This is it! Let's get inside."
+  ],
+  "tmp_1": [
+    "Elwynian: Ah... back here again.",
+    "Elwynian: Slow down! I haven't told you where the passage is!"
+  ],
+  "tmp_2": [
+    "Elwynian: Keep quiet while you place those busts, alright?",
+    "Elwynian: That's it. Now the next."
+  ],
+  "tmp_3": ["Elwynian: Dammit – you woke him up!"],
+  "den_1": [
+    "Armando, the Showman: Behold... the great Armando!",
+    "Armando, the Showman: I won't bite... yet...",
+    "Armando, the Showman: Now... act two of my performance!"
+  ],
+  "ucr_1": [
+    "Deranged Man: Templar, Templar, hear our plea...",
+    "Deranged Man: Who's that?! Who's there!?"
+  ],
+  "crd_1": [
+    "The Countess: Welcome, all of you, the Order's chosen.",
+    "Essie, the Missing Child: I can't believe it..."
+  ],
+  "crd_2": [
+    "Essie, the Missing Child: It... it was you! You did this!",
+    "Essie, the Missing Child: Don't let them escape!"
+  ],
+  "crd_3": ["Innocence: You must take what is left."],
+  "prc_1": [
+    "Nero, Pontifex of Utopia: Witness the chosen Saviour!",
+    "Nero, Pontifex of Utopia: Spill forth, forces from beyond!"
+  ],
+  "nbt_1": [
+    "Oriana: Brothers and sisters of the Twilight Order!",
+    "Lumerius: I see in your smiling faces... hope for a new tomorrow."
+  ],
+  "nbt_2": [
+    "Magnus, Gavel of the Saviour: Prepare... to be judged!",
+    "Cedrus: We made it. Now... let's drop that bloody thing."
+  ],
+  "sqs_2": [
+    "The Hooded One: Cease this madness at once!",
+    "Lumerius, the Saviour: Be not afraid... Fate summons us forward.",
+    "Lumerius, the Saviour: Hear me, Rastinis! Come to my aid!"
+  ],
+  "sqs_3": [
+    "The Countess: NO! WHAT HAVE YOU DONE?!",
+    "The Hooded One: Now... step aside!"
+  ],
+
+  "atr_1": ["The Hooded One: Trust nothing. Nightmares hide in plain sight."],
+  "cex_1": [
+    "The Hooded One: Oriana... you fool.",
+    "The Hooded One: Go. I will join you when the time's right."
+  ],
+  "asd_1": ["Sekhema Asala: The glory days of Keth have returned."],
+  "asd_2": [
+    "Sekhema Asala: My akhara... Give yourself to the waters.",
+    "Asala, the Divine Sekhema: Do not be afraid! Give me everything!"
+  ],
+  "asd_3": [
+    "The Hooded One: Good. You made it in time.",
+    "The Hooded One: I shall free her. Stand back."
+  ],
+  "dyd_1": ["The Hooded One: The Thaumaturge endures within..."],
+  "dyd_2": [
+    "Doryani, the Prodigium: Time... is fleeting...",
+    "Doryani, the Prodigium: They are ready. They shall be reborn...",
+    "Doryani, the Prodigium: I will destroy you... then, remake you!"
+  ],
+  "dyd_3": [
+    "The Hooded One: I will untether him. Stand back.",
+    "Doryani: Death... where are you?"
+  ],
+  "tvd_1": ["Tavakai: Outsiders are a plague."],
+  "tvd_2": [
+    "Tavakai, The Ngakuramakoi: Behold... I, Chieftain of Chieftains... rise!",
+    "Tavakai, The Ngakuramakoi: Ugh! You are no challenge... come now..."
+  ],
+  "tvd_3": ["The Hooded One: He still lives."],
+  "cxr_1": ["The Hooded One: Good. You've returned."],
+  "ord_1": ["Oriana: Lumerius... where are you?!"],
+  "ord_2": [
+    "Oriana, the Fractured: Now... you die!",
+    "The Hooded One: But at what cost, Oriana?"
+  ],
+  "nxn_1": ["The Hooded One: You must subdue it. Alone!"],
+  "nxn_3": [
+    "The Hooded One: And so at last... it is done!",
+    "Doryani: He... is gone."
+  ],
+  "zgr_1": [
+    "Doryani: Come. We have much to discuss.",
+    "Doryani: Let us speak. There is no time to waste."
+  ],
+
   "il1_w_2": [
     "Oswin, The Dread Warden: Another pig for the pens!",
     "Oswin, The Dread Warden: Squeal!"
   ],
+
   "il2_kc_3": ["Torbik: I'm trapped in here! Could use your help!"],
   "il2_ss_1": [
     "Elzarah, the Cobra Lord: Azmadi promised us glory.",
     "Elzarah, the Cobra Lord: Come forth!"
   ],
+
   "il3_kv_1": [
     "Lythara, The Wayward Spear: My kin died by the Spirit's will.",
     "Lythara, The Wayward Spear: Spirit guide me!"

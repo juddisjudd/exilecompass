@@ -1,11 +1,8 @@
-// Automatic campaign timer for PoE1 speedrunners — mirrors campaignTimer.svelte.ts's
-// PoE2 implementation, but splits are detected from area ids rather than [SCENE]
-// names: PoE1's internal area ids encode the act number directly (e.g. "1_3_town"
-// is Act 3, "2_8_1" is Act 8 — acts 1–5 use a "1_" prefix and 6–10 a "2_" prefix,
+// Automatic campaign timer for PoE1 speedrunners — mirrors campaignTimer.svelte.ts.
+// PoE1's internal area ids encode the act number directly (e.g. "1_3_town" is
+// Act 3, "2_8_1" is Act 8 — acts 1–5 use a "1_" prefix and 6–10 a "2_" prefix,
 // a leftover of the old two-playthrough system, but the second segment is always
-// the act number), so this reuses the same "Generating level..." area-id extractor
-// that auto-progress (levelingRoute.svelte.ts) already relies on, rather than
-// building a separate PoE1 scene-name lookup table.
+// the act number).
 
 import { CampaignRunTimer, type SegmentDef } from '#lib/campaignRunTimer.svelte.js';
 

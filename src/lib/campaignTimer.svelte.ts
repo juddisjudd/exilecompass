@@ -1,7 +1,7 @@
 // Automatic campaign timer for speedrunners.
 //
 // The player manually starts/pauses the overall run; act splits are recorded
-// automatically from the clean "[Act N]" scene the game logs when entering each act.
+// automatically from the first area of each act.
 // State lives in this shared module so it keeps tracking across UI tab
 // switches (the Timer component unmounts when you leave its tab).
 
@@ -16,16 +16,15 @@ const SEGMENT_DEFS: ReadonlyArray<SegmentDef> = [
   { key: 'act6', label: 'Act 6' },
 ];
 
-/** Map a [SCENE] source name to a campaign segment index, or null if it isn't a
- *  segment trigger (towns, hideouts, loading screens, specific act zones, etc.). */
-function sceneToIndex(scene: string): number | null {
-  const act = /^Act ([1-6])$/.exec(scene.trim());
+/** Segment index of an act area ("G3_town" is Act 3), or null for hideouts, league areas and endgame. */
+function areaIdToIndex(areaId: string): number | null {
+  const act = /^G([1-6])_/.exec(areaId);
   return act ? parseInt(act[1], 10) - 1 : null;
 }
 
 class CampaignTimer extends CampaignRunTimer {
-  handleScene(scene: string, timeMs: number) {
-    const idx = sceneToIndex(scene);
+  handleAreaId(areaId: string, timeMs: number) {
+    const idx = areaIdToIndex(areaId);
     if (idx !== null) this.advanceTo(idx, timeMs);
   }
 }

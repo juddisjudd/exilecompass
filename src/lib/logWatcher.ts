@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { persistGet, persistSet, persistRemove } from '#lib/persist.js';
 import type { GameMode } from '#lib/gameMode.svelte.js';
+import { extractAreaId, extractCampaignEvents, infoPayload, isPlayerChat, type CampaignLogEvent } from '#lib/campaignLog.js';
 
 // ── Storage (disk-backed for restart reliability) ───────────────────────────────
 // Keyed per game — PoE1 and PoE2 log files are watched independently, so
@@ -88,33 +89,6 @@ function extractScene(line: string): string | null {
   return m ? m[1] : null;
 }
 
-/** Text after the "[INFO Client N] " prefix, or null for any other line. */
-function infoPayload(line: string): string | null {
-  const m = line.match(/\[INFO Client \d+\] (.*)$/);
-  return m ? m[1] : null;
-}
-
-// Player chat carries a channel sigil; NPC dialogue and system messages don't.
-const CHAT_SIGIL_RE = /^[&#$%@^]/;
-
-export interface DialogueEvent {
-  speaker: string;
-  text: string;
-}
-
-const DIALOGUE_RE = /^([^:[]{1,60}): (.+)$/;
-
-function extractDialogueEvents(lines: string[]): DialogueEvent[] {
-  const events: DialogueEvent[] = [];
-  for (const line of lines) {
-    const payload = infoPayload(line);
-    if (!payload || CHAT_SIGIL_RE.test(payload)) continue;
-    const m = payload.match(DIALOGUE_RE);
-    if (m) events.push({ speaker: m[1], text: m[2] });
-  }
-  return events;
-}
-
 export interface LevelUpEvent {
   name: string;
   cls: string;
@@ -130,17 +104,6 @@ function extractLevelUpEvents(lines: string[]): LevelUpEvent[] {
     if (m) events.push({ name: m[1], cls: m[2], level: parseInt(m[3], 10) });
   }
   return events;
-}
-
-// PoE's internal area id (e.g. "1_1_2", "1_1_2a") — logged once per zone load
-// as "Generating level <n> area "<id>" with seed <seed>". Unlike the
-// human-readable [SCENE] name above, this is the exact key Act-Decoder's
-// bundled zone layout images are filed under, so it needs its own extractor.
-const AREA_ID_RE = /Generating level \d+ area "([^"]+)"/;
-
-function extractAreaId(line: string): string | null {
-  const m = line.match(AREA_ID_RE);
-  return m ? m[1] : null;
 }
 
 /** Latest area id entered within a batch of new log lines, if any. */
@@ -195,7 +158,7 @@ export function extractNewRewardIds(
     if (scene) { areaRef.current = scene; continue; }
 
     const payload = infoPayload(line);
-    if (payload !== null && CHAT_SIGIL_RE.test(payload)) continue;
+    if (payload !== null && isPlayerChat(payload)) continue;
 
     // Time gate — skip lines from before the watcher was set up
     const lineTime = parseLogDate(line);
@@ -279,33 +242,14 @@ export function extractNewRewardIds(
 
 // ── Polling ────────────────────────────────────────────────────────────────────
 
-export interface SceneEvent {
-  scene: string;
-  timeMs: number; // epoch ms from the log timestamp
-}
-
-/** Pull every [SCENE] Set Source transition (with its log timestamp) from a
- *  batch of lines — used by the PoE2 campaign timer for automatic act splits. */
-function extractSceneEvents(lines: string[]): SceneEvent[] {
-  const events: SceneEvent[] = [];
-  for (const line of lines) {
-    const scene = extractScene(line);
-    if (!scene) continue;
-    const d = parseLogDate(line);
-    if (d) events.push({ scene, timeMs: d.getTime() });
-  }
-  return events;
-}
-
 export interface AreaIdEvent {
   areaId: string;
   timeMs: number; // epoch ms from the log timestamp
 }
 
 /** Pull every "Generating level..." area id transition (with its log
- *  timestamp) from a batch of lines — used by the PoE1 campaign timer for
- *  automatic act splits (PoE1's area ids encode the act number directly,
- *  e.g. "1_3_town" / "2_8_1", so no scene-name table is needed there). */
+ *  timestamp) from a batch of lines — used by both campaign timers for
+ *  automatic act splits. */
 function extractAreaIdEvents(lines: string[]): AreaIdEvent[] {
   const events: AreaIdEvent[] = [];
   for (const line of lines) {
@@ -317,7 +261,7 @@ function extractAreaIdEvents(lines: string[]): AreaIdEvent[] {
   return events;
 }
 
-/** One poll tick: read new log content, extract reward IDs + scene transitions,
+/** One poll tick: read new log content, extract reward IDs + area transitions,
  *  update the stored offset. */
 export async function pollLog(
   logPath: string,
@@ -326,10 +270,9 @@ export async function pollLog(
   currentArea: string,
 ): Promise<{
   ids: string[];
-  scenes: SceneEvent[];
   areaId: string | null;
   areaIdEvents: AreaIdEvent[];
-  dialogue: DialogueEvent[];
+  campaignEvents: CampaignLogEvent[];
   levelUps: LevelUpEvent[];
   nextArea: string;
   shouldPersist: boolean;
@@ -345,10 +288,9 @@ export async function pollLog(
   const setupTime = new Date(state.setupTime);
   const areaRef = { current: currentArea };
   const ids = extractNewRewardIds(result.lines, setupTime, collected, areaRef);
-  const scenes = extractSceneEvents(result.lines);
   const areaId = extractAreaIdChange(result.lines);
   const areaIdEvents = extractAreaIdEvents(result.lines);
-  const dialogue = extractDialogueEvents(result.lines);
+  const campaignEvents = extractCampaignEvents(result.lines);
   const levelUps = extractLevelUpEvents(result.lines);
 
   const newState: LogWatcherState = { ...state, offset: newOffset };
@@ -358,10 +300,9 @@ export async function pollLog(
 
   return {
     ids,
-    scenes,
     areaId,
     areaIdEvents,
-    dialogue,
+    campaignEvents,
     levelUps,
     nextArea: areaRef.current,
     shouldPersist: wasTruncated || newOffset !== state.offset,

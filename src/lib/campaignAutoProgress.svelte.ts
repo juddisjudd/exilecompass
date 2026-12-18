@@ -3,43 +3,34 @@
 // objective completion (campaignProgress.svelte.ts).
 
 import { CAMPAIGN_DATA } from '#lib/campaign.js';
-import SCENES from './data/campaign/scenes.json';
-import { buildEdges, matchDialogue, matchScene, type CampaignEdge } from './campaignEdges';
+import { campaignProgress } from '#lib/campaignProgress.svelte.js';
+import { buildEdges, enterArea, hearLine, jumpTo, resolveEdge, startAt, type TrackerState } from './campaignEdges';
+import type { CampaignLogEvent } from './campaignLog';
 
-const POS_KEY = 'EXILECOMPASS_CAMPAIGN_AUTO_PROGRESS_POS_V2';
+const STATE_KEY = 'EXILECOMPASS_CAMPAIGN_AUTO_PROGRESS_POS_V3';
+const LEGACY_POS_KEY = 'EXILECOMPASS_CAMPAIGN_AUTO_PROGRESS_POS_V2';
 const LEGACY_EDGE_KEY = 'EXILECOMPASS_CAMPAIGN_AUTO_PROGRESS_EDGE_V1';
 const ENABLED_KEY = 'EXILECOMPASS_CAMPAIGN_AUTO_PROGRESS_ENABLED_V1';
 
-const EDGES: CampaignEdge[] = buildEdges();
+const START = CAMPAIGN_DATA[0].zones[0].id;
 
-let _activeEdgeIndex = $state(0);
+let _tracker = $state.raw<TrackerState>(startAt(START));
 let _enabled = $state(true);
 let _loaded = false;
 
-function resolvePosition(zoneId: string | null, objectiveId: string | null): number {
-  if (objectiveId) {
-    const i = EDGES.findIndex((e) => e.kind === 'dialogue' && e.objectiveId === objectiveId);
-    if (i >= 0) return i;
-  }
-  if (zoneId) {
-    const i = EDGES.findIndex((e) => e.zoneId === zoneId);
-    if (i >= 0) return i;
-  }
-  return 0;
-}
+// Only what the guide shows: a marker on a hidden zone would just disappear.
+const edges = $derived(buildEdges(campaignProgress.isVisible));
+const active = $derived(edges[resolveEdge(edges, _tracker.at)]);
+const followable = $derived(new Set(edges.flatMap((e) => [e.zoneId, e.objectiveId])));
 
-// V1 was an index into the zone-only edge list (zones with a scenes.json entry).
-function migrateLegacyIndex(): number | null {
+function readSaved(): TrackerState {
   try {
-    const raw = window.localStorage.getItem(LEGACY_EDGE_KEY);
-    if (!raw) return null;
-    window.localStorage.removeItem(LEGACY_EDGE_KEY);
-    const idx = Number(JSON.parse(raw).activeEdgeIndex ?? 0);
-    const sceneMap: Record<string, string> = SCENES;
-    const zones = CAMPAIGN_DATA.flatMap((a) => a.zones.filter((z) => sceneMap[z.id]).map((z) => z.id));
-    return resolvePosition(zones[idx] ?? null, null);
+    const saved = JSON.parse(window.localStorage.getItem(STATE_KEY) ?? 'null');
+    if (typeof saved?.at === 'string' && saved.acts) return saved;
+    const legacy = JSON.parse(window.localStorage.getItem(LEGACY_POS_KEY) ?? 'null');
+    return startAt(legacy?.objectiveId ?? legacy?.zoneId ?? START);
   } catch {
-    return null;
+    return startAt(START);
   }
 }
 
@@ -47,53 +38,39 @@ function migrateLegacyIndex(): number | null {
 export function load() {
   if (_loaded) return;
   _loaded = true;
-  try {
-    const raw = window.localStorage.getItem(POS_KEY);
-    if (raw) {
-      const p = JSON.parse(raw);
-      _activeEdgeIndex = resolvePosition(p.zoneId ?? null, p.objectiveId ?? null);
-    } else {
-      _activeEdgeIndex = migrateLegacyIndex() ?? 0;
-    }
-  } catch {
-    _activeEdgeIndex = 0;
-  }
+  setTracker(readSaved());
+  window.localStorage.removeItem(LEGACY_POS_KEY);
+  window.localStorage.removeItem(LEGACY_EDGE_KEY);
   const savedEnabled = window.localStorage.getItem(ENABLED_KEY);
   if (savedEnabled !== null) _enabled = savedEnabled === 'true';
 }
 
-function setIndex(i: number) {
-  _activeEdgeIndex = i;
-  const e = EDGES[i];
+function setTracker(next: TrackerState) {
+  _tracker = next;
   try {
-    window.localStorage.setItem(
-      POS_KEY,
-      JSON.stringify({ zoneId: e?.zoneId ?? null, objectiveId: e?.kind === 'dialogue' ? e.objectiveId : null }),
-    );
+    window.localStorage.setItem(STATE_KEY, JSON.stringify(next));
   } catch {
     /* ignore */
   }
 }
 
-export function handleScene(scene: string) {
+export function handleLogEvents(events: CampaignLogEvent[]) {
   if (!_enabled) return;
-  const i = matchScene(EDGES, _activeEdgeIndex, scene);
-  if (i !== null && i !== _activeEdgeIndex) setIndex(i);
+  const visible = edges;
+  let next = _tracker;
+  for (const e of events) {
+    next = e.kind === 'area' ? enterArea(visible, next, e.areaId) : hearLine(visible, next, e.speaker, e.text);
+  }
+  if (next !== _tracker) setTracker(next);
 }
 
-export function handleDialogue(speaker: string, text: string) {
-  if (!_enabled) return;
-  const i = matchDialogue(EDGES, _activeEdgeIndex, speaker, text);
-  if (i !== null && i !== _activeEdgeIndex) setIndex(i);
-}
-
-export function jumpToEdge(index: number) {
-  if (index < 0 || index >= EDGES.length) return;
-  setIndex(index);
+/** @param id Zone or objective id. */
+export function jumpToStep(id: string) {
+  setTracker(jumpTo(edges, _tracker, id));
 }
 
 export function reset() {
-  setIndex(0);
+  setTracker(startAt(START));
 }
 
 export function setEnabled(value: boolean) {
@@ -109,20 +86,15 @@ export const campaignAutoProgress = {
   get enabled() {
     return _enabled;
   },
-  get activeZoneId(): string | null {
-    return EDGES[_activeEdgeIndex]?.zoneId ?? null;
+  get activeZoneId(): string {
+    return active.zoneId;
   },
   /** Null when only the zone is known. */
   get activeObjectiveId(): string | null {
-    const e = EDGES[_activeEdgeIndex];
-    return e?.kind === 'dialogue' ? e.objectiveId : null;
+    return active.objectiveId;
   },
-  edgeIndexForZone(zoneId: string): number | null {
-    const idx = EDGES.findIndex((e) => e.zoneId === zoneId);
-    return idx >= 0 ? idx : null;
-  },
-  edgeIndexForObjective(objectiveId: string): number | null {
-    const idx = EDGES.findIndex((e) => e.kind === 'dialogue' && e.objectiveId === objectiveId);
-    return idx >= 0 ? idx : null;
+  /** Whether the marker can land on this zone or objective. */
+  canFollow(id: string): boolean {
+    return followable.has(id);
   },
 };

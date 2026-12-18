@@ -7,7 +7,7 @@
   import { campaignProgress } from '#lib/campaignProgress.svelte.js';
   import {
     campaignAutoProgress,
-    jumpToEdge,
+    jumpToStep,
     reset as resetAutoProgress,
     setEnabled as setAutoProgressEnabled,
   } from '#lib/campaignAutoProgress.svelte.js';
@@ -23,25 +23,12 @@
   }
 
   const STATE_KEY = 'CAMPAIGN_GUIDE_STATE_V1';
-  const SHOW_LEAGUE_KEY = 'EXILECOMPASS_CAMPAIGN_SHOW_LEAGUE_V1';
-  const SHOW_OPTIONAL_KEY = 'EXILECOMPASS_CAMPAIGN_SHOW_OPTIONAL_V1';
 
   let guideState = $state<GuideState>({
     expandedActs: new SvelteSet<number>(),
     expandedZones: new SvelteSet<string>(),
     expandedTips: new SvelteSet<number>(),
   });
-
-  // Hides steps/tips tied to the current league mechanic once it goes stale.
-  // Defaults to shown so nothing disappears silently on upgrade.
-  let showLeagueMechanics = $state(true);
-  // Optional (non-league) objectives: shown and walked by Next/Undo while on.
-  let showOptional = $state(true);
-
-  function isVisibleObjective(o: { optional?: boolean; league?: boolean }): boolean {
-    if (o.league) return showLeagueMechanics;
-    return !o.optional || showOptional;
-  }
 
   onMount(() => {
     campaignProgress.load();
@@ -56,10 +43,6 @@
         // ignore corrupted state
       }
     }
-    const savedShowLeague = window.localStorage.getItem(SHOW_LEAGUE_KEY);
-    if (savedShowLeague !== null) showLeagueMechanics = savedShowLeague === 'true';
-    const savedShowOptional = window.localStorage.getItem(SHOW_OPTIONAL_KEY);
-    if (savedShowOptional !== null) showOptional = savedShowOptional === 'true';
   });
 
   function saveState() {
@@ -69,16 +52,6 @@
       expandedTips: Array.from(guideState.expandedTips),
     };
     window.localStorage.setItem(STATE_KEY, JSON.stringify(toSave));
-  }
-
-  function toggleShowLeagueMechanics(value: boolean) {
-    showLeagueMechanics = value;
-    window.localStorage.setItem(SHOW_LEAGUE_KEY, String(value));
-  }
-
-  function toggleShowOptional(value: boolean) {
-    showOptional = value;
-    window.localStorage.setItem(SHOW_OPTIONAL_KEY, String(value));
   }
 
   function toggleAct(actNumber: number) {
@@ -150,20 +123,20 @@
   // ── Auto-progress: "you are here" marker + auto-scroll/expand ─────────────
   // Position tracking only — never touches completion state above. Mirrors
   // PoE1LevelingGuide.svelte's identical pattern.
-  const zoneRefs: Record<string, HTMLElement> = {};
+  const stepRefs: Record<string, HTMLElement> = {};
 
-  function trackZoneRef(node: HTMLElement, zoneId: string) {
-    zoneRefs[zoneId] = node;
+  function trackStepRef(node: HTMLElement, id: string) {
+    stepRefs[id] = node;
     return {
       destroy() {
-        if (zoneRefs[zoneId] === node) delete zoneRefs[zoneId];
+        if (stepRefs[id] === node) delete stepRefs[id];
       },
     };
   }
 
   $effect(() => {
-    const activeZoneId = campaignAutoProgress.activeZoneId;
-    if (!activeZoneId || !campaignAutoProgress.enabled) return;
+    const { activeZoneId, activeObjectiveId, enabled } = campaignAutoProgress;
+    if (!enabled) return;
 
     untrack(() => {
       const owningAct = CAMPAIGN_DATA.find((a) => a.zones.some((z) => z.id === activeZoneId));
@@ -180,7 +153,8 @@
     });
 
     const rafId = requestAnimationFrame(() => {
-      zoneRefs[activeZoneId]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const step = stepRefs[activeObjectiveId ?? ''] ?? stepRefs[activeZoneId];
+      step?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
     return () => cancelAnimationFrame(rafId);
   });
@@ -206,8 +180,8 @@
         <input
           type="checkbox"
           class="ec-checkbox cfg-checkbox"
-          checked={showLeagueMechanics}
-          onchange={(e) => toggleShowLeagueMechanics((e.currentTarget as HTMLInputElement).checked)}
+          checked={campaignProgress.showLeague}
+          onchange={(e) => campaignProgress.setShowLeague((e.currentTarget as HTMLInputElement).checked)}
         />
         <span>{m.campaign_show_league_toggle()}</span>
       </label>
@@ -215,8 +189,8 @@
         <input
           type="checkbox"
           class="ec-checkbox cfg-checkbox"
-          checked={showOptional}
-          onchange={(e) => toggleShowOptional((e.currentTarget as HTMLInputElement).checked)}
+          checked={campaignProgress.showOptional}
+          onchange={(e) => campaignProgress.setShowOptional((e.currentTarget as HTMLInputElement).checked)}
         />
         <span>{m.campaign_show_optional_toggle()}</span>
       </label>
@@ -239,9 +213,9 @@
   </div>
 
   {#each CAMPAIGN_DATA as act (act.number)}
-    {@const objectives = act.zones.flatMap((z) => z.objectives).filter(isVisibleObjective)}
+    {@const objectives = act.zones.flatMap((z) => z.objectives).filter(campaignProgress.isVisible)}
     {@const progress = summarize(objectives)}
-    {@const visibleTips = (act.tips ?? []).filter((t) => showLeagueMechanics || !t.league)}
+    {@const visibleTips = (act.tips ?? []).filter((t) => campaignProgress.showLeague || !t.league)}
     {@const isComplete = progress.status === 'complete'}
     {@const isRequired = progress.status === 'required'}
     {@const expanded = guideState.expandedActs.has(act.number)}
@@ -309,7 +283,7 @@
             {#if tipsExpanded}
               <ul class="tips-list">
                 {#each act.tips ?? [] as tip, i}
-                  {#if showLeagueMechanics || !tip.league}
+                  {#if campaignProgress.showLeague || !tip.league}
                     <li class="tip-item">
                       <span class="tip-text">{trActTip(act.number, i, tip.text)}</span>
                       {#if tip.league}
@@ -324,24 +298,23 @@
         {/if}
         <div class="zones-container">
           {#each act.zones as zone (zone.id)}
-            {@const zoneObjectives = zone.objectives.filter(isVisibleObjective)}
+            {@const zoneObjectives = zone.objectives.filter(campaignProgress.isVisible)}
             {#if zoneObjectives.length > 0}
             {@const zoneStatus = summarize(zoneObjectives).status}
-            {@const zoneEdgeIndex = campaignAutoProgress.edgeIndexForZone(zone.id)}
             {@const isActiveZone = zone.id === campaignAutoProgress.activeZoneId}
             <div
               class="zone-group ec-panel"
               class:complete={zoneStatus === 'complete'}
               class:required={zoneStatus === 'required'}
               class:active-zone={campaignAutoProgress.enabled && isActiveZone}
-              use:trackZoneRef={zone.id}
+              use:trackStepRef={zone.id}
             >
               <div class="zone-header-row">
-                {#if campaignAutoProgress.enabled && zoneEdgeIndex !== null}
+                {#if campaignAutoProgress.enabled && campaignAutoProgress.canFollow(zone.id)}
                   <button
                     type="button"
                     class="pos-marker"
-                    onclick={() => jumpToEdge(zoneEdgeIndex)}
+                    onclick={() => jumpToStep(zone.id)}
                     title={m.campaign_auto_progress_jump()}
                     aria-label={m.campaign_auto_progress_jump()}
                   >
@@ -367,7 +340,6 @@
                 <div class="objectives-container">
                   {#each zoneObjectives as obj (obj.id)}
                     {@const done = campaignProgress.has(obj.id)}
-                    {@const objEdgeIndex = campaignAutoProgress.edgeIndexForObjective(obj.id)}
                     {@const isActiveObjective = obj.id === campaignAutoProgress.activeObjectiveId}
                     <div
                       class="guide-row"
@@ -375,13 +347,14 @@
                       class:optional={obj.optional}
                       class:league={obj.league}
                       class:active-row={campaignAutoProgress.enabled && isActiveObjective}
+                      use:trackStepRef={obj.id}
                     >
                       <div class="guide-row-main">
-                        {#if campaignAutoProgress.enabled && objEdgeIndex !== null}
+                        {#if campaignAutoProgress.enabled && campaignAutoProgress.canFollow(obj.id)}
                           <button
                             type="button"
                             class="pos-marker"
-                            onclick={() => jumpToEdge(objEdgeIndex)}
+                            onclick={() => jumpToStep(obj.id)}
                             title={m.campaign_auto_progress_jump_objective()}
                             aria-label={m.campaign_auto_progress_jump_objective()}
                           >

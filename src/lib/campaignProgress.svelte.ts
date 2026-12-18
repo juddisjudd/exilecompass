@@ -5,57 +5,43 @@
 // component unmounting when you switch tabs. Persisted to localStorage.
 
 import { SvelteSet } from 'svelte/reactivity';
-import { CAMPAIGN_DATA } from '#lib/campaign.js';
+import { CAMPAIGN_DATA, type CampaignObjective } from '#lib/campaign.js';
 
 const KEY = 'EXILECOMPASS_CAMPAIGN_PROGRESS_V1';
 const LEGACY_KEY = 'CAMPAIGN_GUIDE_STATE_V1'; // older combined state (expanded + completed)
 
-// Same key CampaignGuide.svelte persists its "Show league mechanics" toggle
-// under. Read directly here (rather than passed in) because completeNext/
-// undoLast fire from global hotkeys/voice commands that can run while
-// CampaignGuide isn't even mounted (e.g. on a different tab).
 const SHOW_LEAGUE_KEY = 'EXILECOMPASS_CAMPAIGN_SHOW_LEAGUE_V1';
-function showLeagueMechanics(): boolean {
-  const saved = window.localStorage.getItem(SHOW_LEAGUE_KEY);
-  return saved === null ? true : saved === 'true'; // defaults to shown, matching CampaignGuide.svelte
-}
-
 const SHOW_OPTIONAL_KEY = 'EXILECOMPASS_CAMPAIGN_SHOW_OPTIONAL_V1';
-function showOptional(): boolean {
-  const saved = window.localStorage.getItem(SHOW_OPTIONAL_KEY);
-  return saved === null ? true : saved === 'true';
-}
 
 // Flat, ordered list of every objective — drives the "complete next" /
-// "undo last" hotkeys. Whatever the guide currently shows is what gets walked:
-// league objectives follow the League Mechs toggle, other optional ones the
-// Optional toggle.
-interface OrderedObjective { id: string; optional: boolean; league: boolean; }
-const ORDERED: OrderedObjective[] = (() => {
-  const out: OrderedObjective[] = [];
-  for (const act of CAMPAIGN_DATA) {
-    for (const zone of act.zones) {
-      for (const obj of zone.objectives) {
-        const o = obj as { optional?: boolean; league?: boolean };
-        out.push({ id: obj.id, optional: !!o.optional, league: !!o.league });
-      }
-    }
-  }
-  return out;
-})();
-
-function isSkipped(o: OrderedObjective): boolean {
-  if (o.league) return !showLeagueMechanics();
-  return o.optional && !showOptional();
-}
+// "undo last" hotkeys. Whatever the guide currently shows is what gets walked.
+const ORDERED: CampaignObjective[] = CAMPAIGN_DATA.flatMap((act) => act.zones.flatMap((zone) => zone.objectives));
 
 class CampaignProgress {
   completed = $state(new SvelteSet<string>());
+  showLeague = $state(true);
+  showOptional = $state(true);
   #loaded = false;
+
+  /** League objectives follow the League Mechs toggle, other optional ones the Optional toggle. */
+  isVisible = (o: { optional?: boolean; league?: boolean }): boolean =>
+    o.league ? this.showLeague : !o.optional || this.showOptional;
+
+  setShowLeague(value: boolean) {
+    this.showLeague = value;
+    window.localStorage.setItem(SHOW_LEAGUE_KEY, String(value));
+  }
+
+  setShowOptional(value: boolean) {
+    this.showOptional = value;
+    window.localStorage.setItem(SHOW_OPTIONAL_KEY, String(value));
+  }
 
   load() {
     if (this.#loaded) return;
     this.#loaded = true;
+    this.showLeague = window.localStorage.getItem(SHOW_LEAGUE_KEY) !== 'false';
+    this.showOptional = window.localStorage.getItem(SHOW_OPTIONAL_KEY) !== 'false';
     try {
       const raw = window.localStorage.getItem(KEY);
       if (raw) {
@@ -106,7 +92,7 @@ class CampaignProgress {
   /** Id of the objective `completeNext()` would mark next, without marking it. */
   peekNext(): string | null {
     for (const o of ORDERED) {
-      if (isSkipped(o)) continue;
+      if (!this.isVisible(o)) continue;
       if (!this.completed.has(o.id)) return o.id;
     }
     return null;
@@ -116,7 +102,7 @@ class CampaignProgress {
    *  if the walked path is already complete. */
   completeNext(): string | null {
     for (const o of ORDERED) {
-      if (isSkipped(o)) continue;
+      if (!this.isVisible(o)) continue;
       if (!this.completed.has(o.id)) {
         this.completed.add(o.id);
         this.#save();
@@ -130,7 +116,7 @@ class CampaignProgress {
   undoLast(): string | null {
     for (let i = ORDERED.length - 1; i >= 0; i--) {
       const o = ORDERED[i];
-      if (isSkipped(o)) continue;
+      if (!this.isVisible(o)) continue;
       if (this.completed.has(o.id)) {
         this.completed.delete(o.id);
         this.#save();

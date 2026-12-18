@@ -52,8 +52,7 @@
   import { permanentRewards } from '#lib/permanentRewards.svelte.js';
   import {
     load as loadCampaignAutoProgress,
-    handleScene as handleCampaignAutoProgressScene,
-    handleDialogue as handleCampaignAutoProgressDialogue,
+    handleLogEvents as handleCampaignLogEvents,
   } from '#lib/campaignAutoProgress.svelte.js';
   import { load as loadActiveCharacter, handleLevelUp as handleActiveCharacterLevelUp } from '#lib/activeCharacter.svelte.js';
   import {
@@ -1200,7 +1199,7 @@
         const polledPath = logFilePath;
         const polledState = logWatcherState;
         const {
-          ids, scenes, areaId, areaIdEvents, dialogue, levelUps, nextArea, shouldPersist, state,
+          ids, areaId, areaIdEvents, campaignEvents, levelUps, nextArea, shouldPersist, state,
         } = await pollLog(polledPath, polledState, permanentRewards.collected, logWatcherArea.current);
         if (
           cancelled ||
@@ -1222,11 +1221,8 @@
             void emit('ec-act-decoder-zone', { areaId });
           }
         } else {
-          for (const s of scenes) {
-            campaignTimer.handleScene(s.scene, s.timeMs);
-            handleCampaignAutoProgressScene(s.scene);
-          }
-          for (const d of dialogue) handleCampaignAutoProgressDialogue(d.speaker, d.text);
+          for (const e of areaIdEvents) campaignTimer.handleAreaId(e.areaId, e.timeMs);
+          handleCampaignLogEvents(campaignEvents);
           permanentRewards.autoMark(ids);
         }
         for (const l of levelUps) handleActiveCharacterLevelUp(l.name, l.cls, l.level);

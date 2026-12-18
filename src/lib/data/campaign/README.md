@@ -20,15 +20,18 @@ interlude3.json   5.3 Mount Kriar, The Glade ┘ kept with enabled: false.
 
 To disable an act or interlude without deleting it, set `"enabled": false`.
 
-Acts 5 and 6 were written from poe2db's 1.0 area and quest data and launch-week walkthroughs, not from a played log. Expect small fixes once someone plays through them: their `scenes.json` names are unconfirmed and they have no `dialogue.json` anchors yet.
+Acts 5 and 6 were written from poe2db's 1.0 area and quest data and launch-week walkthroughs. Their area ids and dialogue lines come from a full 1.0 campaign log (Dec 2026).
 
 ---
 
-## `scenes.json` — "you are here" auto-progress
+## `areas.json` — "you are here" auto-progress
 
-`scenes.json` is a separate, optional companion file: `{ "<zoneId>": "<exact [SCENE] log string>" }`. It drives the Campaign Guide's live position marker (`campaignAutoProgress.svelte.ts`), which watches the game log's `[SCENE] Set Source [...]` lines and follows along. It's kept out of the act files on purpose — this is log-matching plumbing, not guide content, the same reasoning `campaignTimer.ts`/`logWatcher.ts` already use for their own zone-name lookup tables.
+`areas.json` is a separate companion file: `{ "<zoneId or objectiveId>": "<area id>" }`, or a list of area ids. It drives the Campaign Guide's live position marker (`campaignAutoProgress.svelte.ts`), which watches the game log for `Generating level <n> area "<area id>"` and follows along. Area ids (`G1_2`, `G3_town`) are the same in every client language, and two areas that share a display name still have different ids. The file is kept out of the act files on purpose: it is log-matching plumbing, not guide content.
 
-A zone with no entry here just never gets a marker — nothing breaks, and the guide content is unaffected. If you notice a missing or wrong scene string (best-effort, not verified against every zone in a live session), add or fix its line the same way you'd fix anything else in this folder — no TypeScript required, just make sure the string matches the log exactly (case and wording). Town/hub scenes are listed in `HUB_SCENES` (`src/lib/campaignEdges.ts`) and behave differently — see below.
+- **Zone id** — the area that zone stands for. Every town visit in an act maps to the same town id; the tracker works out which visit it is from the route so far.
+- **Objective id** — a sub-area inside a zone (the Mausoleum inside the Cemetery), or a town step in the middle of a zone (`jny_4`).
+
+A zone with no entry just never gets a marker from a zone change. To find an id, enter the area and look for the last `Generating level` line in Client.txt. Areas you pass through many times are listed in `HUB_AREAS` (`src/lib/campaignEdges.ts`).
 
 ---
 
@@ -41,12 +44,18 @@ Guidelines when adding anchors:
 - Prefer lines that fire *at* the objective — a boss's opening lines, the NPC's quest-accept line, the post-fight line that tells you to head back to town.
 - Several lines per objective are fine and make it more robust (whichever fires first wins). Keep every line unique across the whole file.
 - Avoid generic vendor/arrival barks ("Anything catch your eye?", "We've arrived.") — they repeat in many zones.
-- Matching is forward-only, so a line that replays later (on re-entering a zone, say) never drags the marker backward.
+- Matching is forward-only and stays inside the current zone, so a line that replays later (on re-entering a zone, say) never drags the marker backward.
 - Only league objectives should be left out: they change every league anyway.
 
 Not every quest line reaches the log — many are voice-only — so some objectives simply can't be anchored. That's expected.
 
-Both tables were authored against one full campaign log. To re-check them after a game patch, replay a fresh Client.txt through `buildEdges`/`matchScene`/`matchDialogue` from `src/lib/campaignEdges.ts` with bun and look at where the marker moves.
+Lines can carry markup, like `<i>{Sekhema}`. The tracker removes it, so write the plain text here.
+
+To check both files after a game patch, replay a fresh Client.txt and read where the marker moves. Add `--required` to replay it with optional objectives hidden:
+
+```bash
+bun run campaign-replay "path/to/Client.txt"
+```
 
 ---
 

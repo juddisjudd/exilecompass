@@ -5,10 +5,7 @@
   import { manualTimer, timerMode } from '#lib/manualTimer.svelte.js';
   import { gameMode } from '#lib/gameMode.svelte.js';
 
-  // PoE1 and PoE2 auto-splits are tracked by separate timer instances (PoE1's
-  // is driven by area-id act prefixes, PoE2's by [SCENE] names — see
-  // poe1CampaignTimer.svelte.ts) so switching games mid-run doesn't clobber
-  // either one's progress.
+  // One timer per game, so switching games mid-run doesn't clobber either one's progress.
   const timer = $derived(gameMode.current === 'poe1' ? poe1CampaignTimer : campaignTimer);
 
   const mode = $derived(timerMode.current);
